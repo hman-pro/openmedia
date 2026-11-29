@@ -2465,3 +2465,49 @@ outcomes and 2 expected refusals (`too_large`, `unavailable`). `docker ps` after
 single-image access; stable promotion still needs it and hosts beyond Ubuntu 26.04 amd64.
 The preview.7 (`8c27c75f…`) and preview.6 (`1a500b06…`) images stay on the host as rollback
 targets. The repo live matrix still aborts at its first failing case.
+
+### Preview.9 candidate: per-case live matrix and Instagram image route — 2026-11-29
+
+- gate_id / requirement_ids: I001-SOURCES (workstation and production network, candidate
+  code), I001-TELEGRAM (dev bot); 001 FR-002, SC-001.
+- class: Controlled plus live and dev-bot e2e. gate_scope: candidate source in the working
+  tree on `main` after `61729ce`; not released, production still runs preview.8.
+  result / failure_class: **candidate checks pass / none**.
+- environment: maintainer workstation, macOS arm64; dev bot from `scripts/dev.sh`; e2e test
+  account; one throwaway container of the preview.8 image on the production host.
+
+**Live matrix per case.** `tests/live/test_sources.py` now runs one parametrized test per
+required case (Instagram picture last, the module-scoped rate control keeps Instagram cases
+60 s apart). A controlled test (`tests/unit/test_harness.py`) collects the live module and
+requires exactly one item per case. Before the image fix: 8 passed, `instagram-image` failed
+alone.
+
+**Instagram image route.** Cause of the 401: Instagram refuses Instaloader's anonymous
+GraphQL query, while yt-dlp's logged-out post route still returns the post. With
+`ignore_no_formats_error`, yt-dlp 2026.08.19 returned the image post with no formats and 14
+image candidates; the last, with no size token, was the uncropped original (1440×1782 JPEG,
+561,677 bytes), the others resized or cropped copies. `InstagramImageAdapter` now loads
+image posts through yt-dlp first (carousel → `unsupported_collection`; formats → video
+route) and falls back to Instaloader only on `unavailable`; a rate limit or timeout is final.
+001 `contracts/source-adapters.md` and `research.md` amended; no dependency changed.
+
+**Checks.**
+- Controlled suite **1224 passed**; a mutation that always falls back to Instaloader fails 3
+  tests (the no-fallback rule is covered).
+- Live matrix: **9 of 9 pass**; `instagram-image` downloaded 561,677 bytes. A `/p/` address
+  of the reel still reaches the yt-dlp video route (6 options).
+- Production network: the preview.8 image's yt-dlp, in a throwaway `--read-only` container,
+  returned the same image post (no formats, 14 candidates, original last). The running bot
+  was not touched.
+- e2e against the dev bot: **20 passed, 1 skipped** (expiry, opt-in): the Instagram picture
+  is delivered as a document. Bot log: no traceback, no token-like string, no unawaited
+  coroutine; 40 confirmed outcomes, 1 expected refusal (`too_large`); one TERM gave
+  `stopped (reason=signal)`.
+
+**Host.** The preview.6 image (`1a500b06…`) was removed from the production host (no
+container used it; still published); preview.7 stays as the rollback target.
+
+**Limitations / next action.** I001-SOURCES passes on candidate code only; it closes for the
+project when a release containing the route is deployed and checked on production.
+Instaloader remains as a fallback; removing it is a separate dependency decision. Next:
+commit, then the release lessons (no-cache inventory, branch CI) and preview.9.

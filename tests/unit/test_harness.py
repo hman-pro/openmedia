@@ -70,3 +70,35 @@ class TestFakeClock:
     def test_refuses_to_move_backwards(self) -> None:
         with pytest.raises(ValueError):
             FakeClock().advance(-1.0)
+
+
+class TestLiveSourceMatrix:
+    """One blocked source must not hide the others: each required case is its own live item."""
+
+    REQUIRED = {
+        "youtube-video",
+        "youtube-music",
+        "youtube-music-context",
+        "linkedin-video",
+        "linkedin-image",
+        "linkedin-short-video",
+        "linkedin-hyphen-code",
+        "instagram-video",
+        "instagram-image",
+    }
+
+    def test_each_required_case_is_collected_as_its_own_live_test(self) -> None:
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        collected = subprocess.run(
+            [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "live",
+             "-p", "no:cacheprovider", "tests/live/test_sources.py"],
+            cwd=root, capture_output=True, text=True, check=False,
+        )
+        items = [line for line in collected.stdout.splitlines() if "::" in line]
+        cases = {item.split("[", 1)[1].rstrip("]") for item in items if "[" in item}
+        assert cases == self.REQUIRED, collected.stdout + collected.stderr
+        assert len([item for item in items if "[" in item]) == len(self.REQUIRED)

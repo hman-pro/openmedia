@@ -75,7 +75,8 @@ from it.
 
 - `test_instant_tap_is_accepted` fails on any "stale" answer: the publish/tap race (008
   follow-up item 7) is fixed in preview.8, where a tap waits up to 5 s for its card record.
-- `test_instagram_picture_is_delivered_or_refused_as_login_only` is an expected failure while
-  Instagram refuses anonymous picture access from the test network.
+- `test_instagram_picture_is_delivered_or_refused_as_login_only` passes once the picture
+  arrives. Since preview.9 the bot reads image posts through yt-dlp's logged-out route; it
+  still xfails if Instagram refuses that route too.
 - Telegram's Bot API rewrites long and emoji filenames on upload (006 SC-002 note), so the
   emoji-title test checks the caption literally and only the filename's extension.

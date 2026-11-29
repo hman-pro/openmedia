@@ -25,17 +25,19 @@ step below; this file is only the resume point.
    preview.7 with guide block 09, and `tests/e2e` passed against production. Items 4, 5
    and 7 ship in it; 7c stays a recorded Telegram limitation. Open: I001-SOURCES
    (Instagram anonymous single image) and hosts beyond Ubuntu 26.04 amd64 before stable.
+   Preview.9 candidate (2026-11-29, uncommitted at the time of writing): the live matrix runs
+   per case, and Instagram image posts load through yt-dlp's logged-out route (Instaloader
+   fallback). Live 9/9 and dev-bot e2e 20 passed; next is the release lessons, then tag.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
 3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
    `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
-   (`8c27c75f…`) and preview.6 (`1a500b06…`) images as rollback targets; prune preview.6
-   when no longer wanted.
+   (`8c27c75f…`) image as the rollback target; preview.6 removed 2026-11-29.
 4. Done 2026-11-28: `download_url` retries 3 times (5 s, 15 s) on transient errors only;
    HTTP 4xx, an insecure redirect and a checksum mismatch still fail at once.
 5. Done 2026-11-28: `codec_family()` maps `vp09.*`→vp9, `vp08.*`→vp8 and
    `hev1`/`hvc1`/`h265`→hevc (T066 S0 Instagram DASH VP9 refusal). Recheck I001-SOURCES
    with the live suite after preview.8 is deployed: `instagram-video` delivers on
-   production; only the Instagram image still fails.
+   production; the Instagram image passes with the preview.9 candidate route.
 6. Done 2026-11-27 13:13: the plain Instaloader request still got 401 three hours later,
    so the Instagram image is source-blocked (T066 S2).
 7. Product findings from the T066 automated client. Done 2026-11-28 except the Telegram

@@ -93,13 +93,21 @@ def inspect_input(tmp_path, url):
 
 
 @pytest.fixture
+def ytdlp_route_down(monkeypatch):
+    """The Instaloader tests below exercise the fallback: yt-dlp's post route failed first."""
+    def unavailable(*_args):
+        raise SourceAdapterError(ErrorCategory.UNAVAILABLE, stage="inspection")
+    monkeypatch.setattr(InstagramImageAdapter, "_load_ytdlp", lambda self, *a: unavailable())
+
+
+@pytest.fixture
 def no_library_sleep(monkeypatch):
     def sleep(seconds):
         raise AssertionError("a metadata library slept instead of surfacing the upstream outcome")
     monkeypatch.setattr(time, "sleep", sleep)
 
 
-def test_real_instaloader_lazy_field_reads_stay_inside_the_guard(tmp_path, no_library_sleep):
+def test_real_instaloader_lazy_field_reads_stay_inside_the_guard(tmp_path, no_library_sleep, ytdlp_route_down):
     original_send = requests.Session.send
     transport, rate = LibraryTransport(body=POST_BODY), library_rate()
 
@@ -122,7 +130,7 @@ def test_real_instaloader_lazy_field_reads_stay_inside_the_guard(tmp_path, no_li
 
 
 @pytest.mark.parametrize("status", [429, 500])
-def test_real_instaloader_reports_upstream_limits_without_library_retries(tmp_path, no_library_sleep, status):
+def test_real_instaloader_reports_upstream_limits_without_library_retries(tmp_path, no_library_sleep, ytdlp_route_down, status):
     transport = LibraryTransport(status=status, body=b'{"status":"fail"}', headers={"retry-after": "75"})
     rate = library_rate()
 
@@ -142,7 +150,7 @@ def test_real_instaloader_reports_upstream_limits_without_library_retries(tmp_pa
         rate.limited.assert_not_called()
 
 
-def test_real_instaloader_connection_failure_is_observed_once(tmp_path, no_library_sleep):
+def test_real_instaloader_connection_failure_is_observed_once(tmp_path, no_library_sleep, ytdlp_route_down):
     transport, rate = LibraryTransport(error=ConnectionError("reset")), library_rate()
 
     with pytest.raises(SourceAdapterError) as caught:
@@ -168,6 +176,23 @@ def test_real_ytdlp_extractor_requests_are_bounded_and_report_rate_limits(tmp_pa
     assert url.startswith("https://www.youtube.com/") and call["limit"] == 65_536
     assert {key.lower() for key in call["headers"]}.isdisjoint({"cookie", "authorization", "proxy-authorization"})
     rate.limited.assert_called_once_with("youtube", "metadata", retry_after=120)
+
+
+def test_real_ytdlp_instagram_post_route_is_guarded_and_a_rate_limit_is_final(tmp_path, no_library_sleep):
+    transport = LibraryTransport(status=429, body=b"", headers={"retry-after": "90"})
+    rate = library_rate()
+
+    with pytest.raises(SourceAdapterError) as caught:
+        InstagramImageAdapter().inspect(
+            inspect_input(tmp_path, f"https://www.instagram.com/p/{SHORTCODE}/"), transport=transport, rate_control=rate)
+
+    assert caught.value.category is ErrorCategory.RATE_LIMITED
+    # One guarded request, then stop: no Instaloader fallback after Instagram said "slow down".
+    assert len(transport.fetches) == 1
+    url, call = transport.fetches[0]
+    assert url.startswith("https://www.instagram.com/") and call["limit"] == 65_536
+    assert {key.lower() for key in call["headers"]}.isdisjoint({"cookie", "authorization", "proxy-authorization"})
+    rate.limited.assert_called_once_with("instagram", "metadata", retry_after=90)
 
 
 def test_worker_child_applies_the_socket_guard_around_library_code(monkeypatch, capsys, tmp_path):

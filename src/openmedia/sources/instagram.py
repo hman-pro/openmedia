@@ -92,6 +92,29 @@ def normalize_post(
     return InspectResult(metadata=metadata, options=(option,))
 
 
+def ytdlp_info_to_post(info: Mapping[str, Any]) -> dict[str, Any]:
+    """Map yt-dlp's anonymous Instagram post info onto the fields `normalize_post` checks.
+
+    yt-dlp lists a post's image candidates in reverse, so the uncropped original (the
+    first candidate Instagram sends) is last; the others are resized or cropped copies.
+    """
+    entries = info.get("entries")
+    is_collection = info.get("_type") == "playlist" or isinstance(entries, list)
+    candidates = info.get("thumbnails")
+    original = candidates[-1].get("url") if isinstance(candidates, list) and candidates and isinstance(candidates[-1], Mapping) else None
+    return {
+        "shortcode": info.get("id"),
+        "typename": "GraphSidecar" if is_collection else ("GraphVideo" if info.get("formats") else "GraphImage"),
+        "mediacount": len(entries) if isinstance(entries, list) else 1,
+        "is_video": bool(info.get("formats")),
+        "caption": info.get("description"),
+        "owner_username": info.get("channel"),
+        "url": original,
+        # As with Instaloader, no independently supplied preview exists.
+        "thumbnail_url": None,
+    }
+
+
 def post_to_mapping(post: Any) -> dict[str, Any]:
     """Extract only the fields the adapter contract permits from an Instaloader Post."""
     return {
@@ -120,6 +143,41 @@ class InstagramImageAdapter:
             if not isinstance(loaded, Mapping):
                 loaded = post_to_mapping(loaded)
             return loaded
+        # yt-dlp's logged-out post route first: Instagram answers Instaloader's anonymous query
+        # with 401 (T066 S2). Instaloader runs only when the yt-dlp request itself failed; a
+        # rate limit, timeout or definite answer from Instagram is final.
+        try:
+            return self._load_ytdlp(shortcode, transport, request, rate_control)
+        except SourceAdapterError as exc:
+            if exc.category is not ErrorCategory.UNAVAILABLE:
+                raise
+        return self._load_instaloader(shortcode, transport, request, rate_control)
+
+    def _load_ytdlp(self, shortcode: str, transport: GuardedTransport, request=None, rate_control=None) -> Mapping[str, Any]:
+        try:
+            import yt_dlp
+
+            from openmedia.sources.http import MetadataHTTP
+            from openmedia.sources.ytdlp import YTDLP_OPTIONS
+            client = MetadataHTTP(transport, rate_control, request, "instagram")
+            options = dict(YTDLP_OPTIONS)
+            options["allowed_extractors"] = ["Instagram"]
+            # An image post has no formats; without this yt-dlp raises before returning it.
+            options["ignore_no_formats_error"] = True
+            options["paths"] = {"home": str(request.work_directory)}
+            options["outtmpl"] = {"default": "inspection-unused.%(ext)s"}
+            with client.bound(), yt_dlp.YoutubeDL(options) as extractor:
+                extractor.urlopen = client.ytdlp
+                info = extractor.extract_info(f"https://www.instagram.com/p/{shortcode}/", download=False)
+        except SourceAdapterError:
+            raise
+        except Exception as exc:
+            raise SourceAdapterError(ErrorCategory.UNAVAILABLE, stage="inspection") from exc
+        if not isinstance(info, Mapping):
+            raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
+        return ytdlp_info_to_post(info)
+
+    def _load_instaloader(self, shortcode: str, transport: GuardedTransport, request=None, rate_control=None) -> Mapping[str, Any]:
         try:
             import instaloader
 

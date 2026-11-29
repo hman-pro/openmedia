@@ -53,6 +53,13 @@ resolution outcome (`not_found`, `no_redirect`, `too_many_redirects`, `timed_out
   metadata; route based on media classification, not thumbnail presence. A single-image post
   yields its source image URL. Reject carousels and unproven single-item wrappers. Do not
   fetch primary image bytes merely to discover metadata or create a preview thumbnail.
+  (amended by 008, preview.9) Image post metadata comes first from yt-dlp's logged-out post
+  route, with no-format results allowed. A playlist result is a carousel and is rejected;
+  a result with formats is a video and goes to the video route; otherwise the image URL is
+  the uncropped original, which yt-dlp lists last among the post's candidates. Instaloader
+  runs only when that yt-dlp request fails as `unavailable`; a rate limit, timeout or other
+  definite answer is final. Instagram has answered Instaloader's anonymous query with 401
+  since 2026-11-27 (008 T066 S2).
 
 Retain sanitized real upstream examples with provenance and expected media identity in
 fixtures. Unit-made synthetic examples supplement but do not replace real source-shape

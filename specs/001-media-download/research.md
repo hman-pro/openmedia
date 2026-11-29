@@ -140,6 +140,10 @@ Open Graph images. Reuse relevant parsing ideas or attributed Apache-2.0 code wh
 | Instagram video | yt-dlp; reject multi-item results | Public single video/reel; native audio only if independently available |
 | Instagram image | Instaloader `Post.from_shortcode`; `GraphImage` picture URL; reject `GraphSidecar` | Public single image and carousel rejection |
 
+(amended by 008, preview.9) Instagram image metadata now comes first from yt-dlp's logged-out
+post route (the original candidate, carousels rejected), with Instaloader as the fallback when
+that request fails; see `contracts/source-adapters.md`. No dependency changed.
+
 **Rationale**: yt-dlp's LinkedIn extractor reads video elements; it does not implement image
 attachments. Instaloader exposes explicit image/post-type metadata. The LinkedIn precedent
 identifies image attachments in public embed HTML separately from article previews. Match

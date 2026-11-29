@@ -1,0 +1,34 @@
+{
+  "id": "gbStjFIaB4",
+  "title": "Video by example_creator",
+  "description": "Sanitized caption",
+  "channel": "example_creator",
+  "uploader_id": "2",
+  "extractor": "Instagram",
+  "extractor_key": "Instagram",
+  "webpage_url": "https://www.instagram.com/p/gbStjFIaB4/",
+  "formats": [],
+  "thumbnails": [
+    {
+      "id": "0",
+      "url": "https://scontent.example.invalid/native-image?stp=c0.171.1440.1440a_dst-jpg_e35_s1080x1080_tt6"
+    },
+    {
+      "id": "1",
+      "url": "https://scontent.example.invalid/native-image?stp=c0.171.1440.1440a_dst-jpg_e35_s150x150_tt6"
+    },
+    {
+      "id": "2",
+      "url": "https://scontent.example.invalid/native-image?stp=dst-jpg_e35_p1080x1080_tt6"
+    },
+    {
+      "id": "3",
+      "url": "https://scontent.example.invalid/native-image?stp=dst-jpg_e35_p720x720_tt6"
+    },
+    {
+      "id": "4",
+      "url": "https://scontent.example.invalid/native-image?stp=dst-jpg_e35_tt6"
+    }
+  ],
+  "thumbnail": "https://scontent.example.invalid/native-image?stp=dst-jpg_e35_tt6"
+}
