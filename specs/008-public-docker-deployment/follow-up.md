@@ -1,4 +1,4 @@
-# Resume feature 008 — updated 2026-11-28
+# Resume feature 008 — updated 2026-11-29
 
 Do not cancel running workflows. Check their actual status before acting on one.
 Never move or delete tags, overwrite a published image version, replace immutable
@@ -12,7 +12,8 @@ step below; this file is only the resume point.
   passed every update, rollback, failure, shutdown and migration case between
   preview.6 and preview.7. T065 (2026-11-26/27) passed every maintenance case on the
   production host by operator choice.
-- **Production:** preview.7 running and selected on the host.
+- **Production:** preview.8 running and selected on the host since 2026-11-29 06:51 UTC;
+  e2e against production passed (19 passed, Instagram picture xfail).
 - **T066–T068 done (2026-11-27).** Feature 008 is complete as a preview. T067 reconciled
   `README.md`, `deploy/README.md`, the preview.7 release notes (update paragraph) and the
   validation register. Stable promotion still needs I001-SOURCES and hosts beyond Ubuntu
@@ -20,25 +21,21 @@ step below; this file is only the resume point.
 
 ## Next steps
 
-1. Next release candidate (preview.8), branch `008-preview-8`: items 4, 5 and 7 are fixed
-   test-first (2026-11-28, `7bb97de` code, `a0d2adb` CI filter); 7c stays a recorded
-   Telegram limitation. Remaining before tagging: the release lessons under "Release
-   state" (no-cache inventory against `release/source-policy.json`, branch CI green) and
-   `tests/e2e` against the dev bot (`scripts/dev.sh` from this branch); the instant-tap
-   test now fails, not xfails, on a stale answer. Then merge to `main`, tag, and run
-   `tests/e2e` against production after the update.
+1. Done 2026-11-28/29: preview.8 released (run 46175441630), production updated from
+   preview.7 with guide block 09, and `tests/e2e` passed against production. Items 4, 5
+   and 7 ship in it; 7c stays a recorded Telegram limitation. Open: I001-SOURCES
+   (Instagram anonymous single image) and hosts beyond Ubuntu 26.04 amd64 before stable.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
-3. Host cleanup now that T065 is done: the recovery pin `openmedia-recovery:52520a82…`,
-   `openmedia:local`, `~/openmedia/.env`, and the closed LUKS2 vault
-   `/var/lib/openmedia-backup/vault.luks` (holds a copy of the current token;
-   passphrase in the Mac Keychain as `openmedia-backup-luks`). Also the T066 S1
-   diagnostics directory `/opt/openmedia/diagnostics` (real links and Telegram IDs), unless
-   already deleted after the S1 timing read.
+3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
+   `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
+   (`8c27c75f…`) and preview.6 (`1a500b06…`) images as rollback targets; prune preview.6
+   when no longer wanted.
 4. Done 2026-11-28: `download_url` retries 3 times (5 s, 15 s) on transient errors only;
    HTTP 4xx, an insecure redirect and a checksum mismatch still fail at once.
 5. Done 2026-11-28: `codec_family()` maps `vp09.*`→vp9, `vp08.*`→vp8 and
    `hev1`/`hvc1`/`h265`→hevc (T066 S0 Instagram DASH VP9 refusal). Recheck I001-SOURCES
-   with the live suite after preview.8 is deployed.
+   with the live suite after preview.8 is deployed: `instagram-video` delivers on
+   production; only the Instagram image still fails.
 6. Done 2026-11-27 13:13: the plain Instaloader request still got 401 three hours later,
    so the Instagram image is source-blocked (T066 S2).
 7. Product findings from the T066 automated client. Done 2026-11-28 except the Telegram
@@ -89,7 +86,8 @@ step below; this file is only the resume point.
 | preview.4 | `b4d087d` | Rejected before publication: unreviewed SRT revision; tags kept |
 | preview.5 | `c84a168` | **Accepted**, run 44149181265; index `sha256:2262f99c…6b81` |
 | preview.6 | `d938409` | **Accepted**, run 45238239957; index `sha256:1a500b06…700f` |
-| preview.7 | `80c72fa` | **Accepted**, run 45687934499; index `sha256:8c27c75f…8cc6`; T064 run 2 and T065 passed; in production |
+| preview.7 | `80c72fa` | **Accepted**, run 45687934499; index `sha256:8c27c75f…8cc6`; T064 run 2 and T065 passed; rollback target |
+| preview.8 | `3dde9fc` | **Accepted**, run 46175441630; index `sha256:f0bae20f…87b0`; in production since 2026-11-29, production e2e passed |
 
 Release lessons that cost a version before:
 
@@ -100,10 +98,10 @@ Release lessons that cost a version before:
 - **Push the branch and wait for CI before tagging.** Branch CI builds both native
   architectures and runs `collect_sources collect` on both inventories, so it proves
   amd64 resolution before a version is spent.
-- **Source downloads have no retry.** `download_url` (`scripts/release/collect_sources.py`)
-  makes one attempt; the 2026-11-25 branch push run failed `sources` on a
-  `RemoteDisconnected` while the PR run of the same commit passed. Adding a bounded
-  retry is a release-code change and needs its own candidate.
+- **Source downloads retry since preview.8** (3 attempts, transient errors only). Before,
+  one `RemoteDisconnected` failed the 2026-11-25 branch run.
+- **`sources` runs only when release inputs change** (`changes` job), and always on tags.
+  A new Debian revision without a repository change shows up only at the no-cache inventory.
 - Actions artifacts last one day. Already-published materials can force a new version.
 
 ## Server
@@ -112,10 +110,9 @@ Release lessons that cost a version before:
   Compose v5.8.0, sudo-rs. **Sudo is operator-only**: hand privileged steps to the
   operator; never ask for a password.
 - Deployment: root-owned `/opt/openmedia` (`compose.yaml`, `deploy.env` 0600 holding the
-  selected digest, `secrets/` with the token file). preview.7 running and selected
-  as of 2026-11-27 (restored from backup in T065).
-- `/opt/openmedia/migration` was deleted after T065's restore. The pinned old image
-  `openmedia-recovery:52520a82…` is still present (cleanup item above).
+  selected digest, `secrets/` with the token file). preview.8 running and selected
+  as of 2026-11-29 (runner `p8-update.sh`, staging `checkout.p8`, `blocks.p8`, `p8-assets`).
+- `/opt/openmedia/migration` was deleted after T065's restore; the old recovery image is gone.
 - Acceptance staging: `~/openmedia-008-acceptance` (runner, guide blocks, release
   assets, logs). Run 1's runner is kept as `t064.run1.sh`.
 - Guide functions: never call `start_checked` (or other guide functions) inside
@@ -133,4 +130,4 @@ Release lessons that cost a version before:
 
 ## Suggested first prompt
 
-"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: release preview.8 from branch `008-preview-8` (next step 1)."
+"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.8 is in production; pick the next open item (I001-SOURCES or another host)."

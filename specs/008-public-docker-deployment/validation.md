@@ -2420,3 +2420,48 @@ proved by the branch CI `sources` job above. I001-SOURCES stays **fail** until I
 single-image access works anonymously. The repo live matrix still aborts at its first
 failing case. Next: merge to `main`, tag the preview.8 pair, release, update production,
 then rerun `tests/e2e` against production.
+
+### Preview.8 release, production update and production e2e — 2026-11-28/29
+
+- gate_id / requirement_ids: F008-RELEASE-POLICY, F008-SOURCES, F008-UPDATE; I001-TELEGRAM
+  (deployed bot); FR-002, FR-004; SC-002.
+- class: Release run plus real host. gate_scope: Feature 008 follow-up items 4, 5 and 7 in a
+  published preview. result / failure_class: **pass / none**.
+- release / platform: `v0.1.0-preview.8` and `sources-v0.1.0-preview.8`, annotated, pushed
+  atomically on `3dde9fc`; index `sha256:f0bae20f4ee41647b5f9e5d88ca3634d35bcd961da9811d94580ae02f8e887b0`
+  (amd64 `sha256:6758a731…ba73`, arm64 `sha256:a2126036…9d38`).
+- environment: GitHub-hosted release workflow; operator's Ubuntu 26.04.1 amd64 host
+  (Engine 29.10.0, Compose v5.8.0); e2e test account against the production bot.
+
+**Release run 46175441630: success.** authority, checks (controlled, both native jobs,
+`changes`, `sources` 17 min), source-release, promote and evidence all passed. On the tag
+`changes` decided *run*, as designed. Accepted notes carry the `publish.OPEN_GATES`
+sentence (other hosts and I001-SOURCES open); the sources release holds 6 assets.
+Pre-tag CI on `3dde9fc`: branch run 46173638330 (`sources` skipped) and `main` run
+46173695517 (`sources` passed).
+
+**Independent verification on the host.** `fetch_public.py` downloaded the public materials
+anonymously (`notices.tar.gz` reused by matching hash from preview.7) and verified them with
+the `3dde9fc` verifier and policy: `result: pass`.
+
+**Production update preview.7 → preview.8.** Guide block 09, verbatim from a `3dde9fc`
+export (blocks 03, 08 and 09 unchanged since preview.7), run by the operator:
+- verify "Release check passed", pull, isolated preflight "configuration valid" with the
+  token redacted; previous running reference and content ID were the preview.7 index digest;
+- previous stopped 06:51:34–06:51:37 UTC; preview.8 started 06:51:38 and was healthy at
+  06:51:49 (about 15 s without polling);
+- selection persisted and confirmed: `deploy.env` and the running container agree on the
+  preview.8 index digest. Runner log: no token-like string, no error.
+
+**e2e against production: 19 passed, 1 xfailed, 1 skipped** (6 min). The xfail is the
+Instagram picture (source-blocked); the skip is the opt-in expiry case, which passed against
+the dev bot on 2026-11-28. `test_instant_tap_is_accepted` passed with three instant taps.
+`instagram-video` delivered on production with the VP9 codec fix. Bot log after the run:
+283 lines, no traceback, no token-like string, no unawaited coroutine; 38 confirmed
+outcomes and 2 expected refusals (`too_large`, `unavailable`). `docker ps` afterwards:
+`openmedia-openmedia-1` on `f0bae20f4ee4`, healthy.
+
+**Limitations / next action.** I001-SOURCES stays **fail** while Instagram refuses anonymous
+single-image access; stable promotion still needs it and hosts beyond Ubuntu 26.04 amd64.
+The preview.7 (`8c27c75f…`) and preview.6 (`1a500b06…`) images stay on the host as rollback
+targets. The repo live matrix still aborts at its first failing case.
