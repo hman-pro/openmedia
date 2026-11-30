@@ -1,4 +1,4 @@
-# Resume feature 008 — updated 2026-11-29
+# Resume feature 008 — updated 2026-11-30
 
 Do not cancel running workflows. Check their actual status before acting on one.
 Never move or delete tags, overwrite a published image version, replace immutable
@@ -12,12 +12,14 @@ step below; this file is only the resume point.
   passed every update, rollback, failure, shutdown and migration case between
   preview.6 and preview.7. T065 (2026-11-26/27) passed every maintenance case on the
   production host by operator choice.
-- **Production:** preview.8 running and selected on the host since 2026-11-29 06:51 UTC;
-  e2e against production passed (19 passed, Instagram picture xfail).
+- **Production:** preview.9 running and selected on the host since 2026-11-29 20:08 UTC;
+  e2e against production passed 20/20 (Instagram picture delivered). I001-SOURCES closed.
+- **Ubuntu 24.04 arm64** passed installation, update, rollback and removal in a Lima VM
+  (2026-11-30, dev bot, VM deleted afterwards).
 - **T066–T068 done (2026-11-27).** Feature 008 is complete as a preview. T067 reconciled
   `README.md`, `deploy/README.md`, the preview.7 release notes (update paragraph) and the
-  validation register. Stable promotion still needs I001-SOURCES and hosts beyond Ubuntu
-  26.04 amd64.
+  validation register. Stable promotion still needs Ubuntu 24.04 amd64 and 26.04 arm64 host
+  acceptance, plus shutdown and maintenance cases on 24.04 arm64.
 
 ## Next steps
 
@@ -27,11 +29,20 @@ step below; this file is only the resume point.
    (Instagram anonymous single image) and hosts beyond Ubuntu 26.04 amd64 before stable.
    Preview.9 candidate (2026-11-29, uncommitted at the time of writing): the live matrix runs
    per case, and Instagram image posts load through yt-dlp's logged-out route (Instaloader
-   fallback). Live 9/9 and dev-bot e2e 20 passed; next is the release lessons, then tag.
+   fallback). Live 9/9 and dev-bot e2e 20 passed.
+   Done 2026-11-29/30: preview.9 released (run 46295681790, tags on `423339c`), production
+   updated from preview.8 with block 09 (`p9-update.sh`), production e2e 20 passed. The
+   accepted preview.9 notes still list I001-SOURCES as open (true at publication);
+   `publish.OPEN_GATES` now names only the open host combinations for the next release.
+   Done 2026-11-30: Ubuntu 24.04 arm64 in a Lima VM (`limactl`, Apple `vz`), guide blocks
+   01, 30, 32, 02, 04, 05, 09, 11, 24 verbatim; e2e 20 passed against it. Open: Ubuntu 24.04
+   amd64 and 26.04 arm64 hosts (Lima can run 26.04 arm64 the same way; amd64 needs an amd64
+   machine or slow emulation), shutdown/maintenance on 24.04 arm64.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
 3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
    `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
-   (`8c27c75f…`) image as the rollback target; preview.6 removed 2026-11-29.
+   (`8c27c75f…`) image as a rollback target (preview.8 `f0bae20f…` too since 2026-11-29);
+   preview.6 removed 2026-11-29.
 4. Done 2026-11-28: `download_url` retries 3 times (5 s, 15 s) on transient errors only;
    HTTP 4xx, an insecure redirect and a checksum mismatch still fail at once.
 5. Done 2026-11-28: `codec_family()` maps `vp09.*`→vp9, `vp08.*`→vp8 and
@@ -89,7 +100,8 @@ step below; this file is only the resume point.
 | preview.5 | `c84a168` | **Accepted**, run 44149181265; index `sha256:2262f99c…6b81` |
 | preview.6 | `d938409` | **Accepted**, run 45238239957; index `sha256:1a500b06…700f` |
 | preview.7 | `80c72fa` | **Accepted**, run 45687934499; index `sha256:8c27c75f…8cc6`; T064 run 2 and T065 passed; rollback target |
-| preview.8 | `3dde9fc` | **Accepted**, run 46175441630; index `sha256:f0bae20f…87b0`; in production since 2026-11-29, production e2e passed |
+| preview.8 | `3dde9fc` | **Accepted**, run 46175441630; index `sha256:f0bae20f…87b0`; production 2026-11-29; rollback target |
+| preview.9 | `423339c` | **Accepted**, run 46295681790; index `sha256:c1d09d6e…fe4b`; in production since 2026-11-29 20:08 UTC, production e2e 20 passed |
 
 Release lessons that cost a version before:
 
@@ -97,6 +109,9 @@ Release lessons that cost a version before:
   resolve every component against `release/source-policy.json`. Cached APT layers hide
   new Debian security revisions; SRT (preview.4) and librsvg (preview.7 pre-tag) each
   needed a reviewed exact policy entry.
+- **A push that changes no release input skips `sources`;** before tagging such a commit,
+  dispatch `ci.yml` on it (`gh workflow run ci.yml --ref main`) so amd64/arm64 resolution is
+  proven before a version is spent (done for preview.9).
 - **Push the branch and wait for CI before tagging.** Branch CI builds both native
   architectures and runs `collect_sources collect` on both inventories, so it proves
   amd64 resolution before a version is spent.
@@ -112,8 +127,8 @@ Release lessons that cost a version before:
   Compose v5.8.0, sudo-rs. **Sudo is operator-only**: hand privileged steps to the
   operator; never ask for a password.
 - Deployment: root-owned `/opt/openmedia` (`compose.yaml`, `deploy.env` 0600 holding the
-  selected digest, `secrets/` with the token file). preview.8 running and selected
-  as of 2026-11-29 (runner `p8-update.sh`, staging `checkout.p8`, `blocks.p8`, `p8-assets`).
+  selected digest, `secrets/` with the token file). preview.9 running and selected
+  as of 2026-11-29 (runner `p9-update.sh`, staging `checkout.p9`, `blocks.p9`, `p9-assets`).
 - `/opt/openmedia/migration` was deleted after T065's restore; the old recovery image is gone.
 - Acceptance staging: `~/openmedia-008-acceptance` (runner, guide blocks, release
   assets, logs). Run 1's runner is kept as `t064.run1.sh`.
@@ -132,4 +147,4 @@ Release lessons that cost a version before:
 
 ## Suggested first prompt
 
-"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.8 is in production; pick the next open item (I001-SOURCES or another host)."
+"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.9 is in production; pick the next open host combination (Ubuntu 26.04 arm64 or 24.04 amd64)."

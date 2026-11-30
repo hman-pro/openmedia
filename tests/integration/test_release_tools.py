@@ -355,14 +355,17 @@ def test_authenticated_debian_receipt_must_match_dsc_and_all_references(tmp_path
 
 def test_release_notes_name_only_the_gates_still_open():
     import publish
-    # Feature 008 deployment acceptance passed (T064/T065 on Ubuntu 26.04 amd64), so neither the
-    # draft nor the accepted notes may still call it open; both name the gates that are.
-    for notes in (publish.draft_notes(), publish.accepted_notes('v0.1.0-preview.8')):
-        assert 'I001-SOURCES' in notes
+    # Feature 008 deployment acceptance passed (T064/T065 on Ubuntu 26.04 amd64), and I001-SOURCES
+    # closed with preview.9 on production, so neither the draft nor the accepted notes may still
+    # call them open; both name the host combinations that are.
+    for notes in (publish.draft_notes(), publish.accepted_notes('v0.1.0-preview.10')):
+        assert 'I001-SOURCES' not in notes
         assert 'Ubuntu 26.04 amd64' in notes
+        assert 'Ubuntu 24.04 arm64' in notes
+        assert 'Ubuntu 24.04 amd64 and Ubuntu 26.04 arm64' in notes
         assert 'deployment acceptance remain open' not in notes.lower()
         assert 'deployment acceptance and' not in notes.lower()
-    assert 'sources-v0.1.0-preview.8' in publish.accepted_notes('v0.1.0-preview.8')
+    assert 'sources-v0.1.0-preview.10' in publish.accepted_notes('v0.1.0-preview.10')
 
 
 ZERO = '0' * 40

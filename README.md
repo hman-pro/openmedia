@@ -76,7 +76,7 @@ download-and-send stage has 10 minutes to finish.
 | YouTube | `youtube.com/watch?v=…`, `youtu.be/…`, `youtube.com/shorts/…` | Single video | Passes live and through Telegram on the deployed bot |
 | YouTube Music | `music.youtube.com/watch?v=…` with optional listening/sharing context | One complete native audio track, sent automatically as a document | Passes live and through Telegram on the deployed bot; context and offset links deliver the same bytes |
 | LinkedIn | `linkedin.com/posts/…`, `linkedin.com/feed/update/urn:li:…`, app share links `lnkd.in/p/…` | Video or single image | Passes live and through Telegram on the deployed bot, including `lnkd.in` short links |
-| Instagram | `instagram.com/p/…`, `instagram.com/reel/…` | Video; single image not claimed | Video delivered through Telegram on the deployed bot. Single image: Instagram refused anonymous access from the deployment network, so this capability is not claimed |
+| Instagram | `instagram.com/p/…`, `instagram.com/reel/…` | Video, single image | Video and single image delivered through Telegram on the deployed bot (preview.9) |
 
 YouTube Music prefers native AAC in M4A/MP4 for phone playback, with no picker. If none
 is eligible, it falls back to the best eligible native audio format. Album
@@ -93,11 +93,10 @@ example *"Only one finished media item is supported. Send a single-item link."*
 
 The "Live verification" column reflects the feature 008 matrix run on 2026-11-27 against
 v0.1.0-preview.7 from its deployment network
-([008 validation](specs/008-public-docker-deployment/validation.md), "T066"). Sources change
-without notice, so these results do not promise current availability. One known defect
-remains in the live source suite: an Instagram download whose format reports the `vp09.*`
-codec form is refused (the bot's card picks H.264 instead, so delivery was not affected in
-the matrix); a fix is planned for the next preview.
+([008 validation](specs/008-public-docker-deployment/validation.md), "T066"), and the
+end-to-end run against the deployed v0.1.0-preview.9 on 2026-11-30, which delivered every
+source above including an Instagram single image. Sources change without notice, so these
+results do not promise current availability.
 
 ## Project status
 
@@ -105,27 +104,30 @@ OpenMedia is a **preview**. Results by kind of evidence:
 
 - **Controlled:** the full suite runs with the network disabled and a fake Telegram
   transport.
-- **Native and public:** [v0.1.0-preview.7](https://github.com/hman-pro/openmedia/releases/tag/v0.1.0-preview.7)
+- **Native and public:** every preview since [v0.1.0-preview.7](https://github.com/hman-pro/openmedia/releases/tag/v0.1.0-preview.7),
+  most recently [v0.1.0-preview.9](https://github.com/hman-pro/openmedia/releases/tag/v0.1.0-preview.9),
   passed the complete public Docker pipeline: native amd64/arm64 builds and checks,
   matching sources, anonymous retrieval and real signed-evidence verification.
 - **Deployment (Ubuntu 26.04 LTS, amd64):** clean-server installation, update, rollback,
   shutdown, credential rotation, reboot and maintenance passed on the operator's server
-  (feature 008 T063–T065). Ubuntu 24.04 and arm64 hosts are supported targets without
-  recorded host acceptance.
+  (feature 008 T063–T065).
+- **Deployment (Ubuntu 24.04 LTS, arm64):** installation, update, rollback and removal passed
+  in a VM on 2026-11-30, with real delivery through Telegram. Shutdown and maintenance
+  cases were not repeated there; Ubuntu 24.04 amd64 and 26.04 arm64 have no recorded host
+  acceptance.
 - **Live through Telegram (2026-11-27):** two accounts, all sources above, 20 + 20 timing
   runs, YouTube Music context and collection checks, and real-client captions all passed
   (T066).
 
 Still open before a stable release:
 
-- [ ] Full live source suite: the Instagram `vp09.*` codec defect, and Instagram single
-      images refused to anonymous visitors
-- [ ] Host acceptance on Ubuntu 24.04 and on arm64
+- [x] Full live source suite (closed with preview.9 on 2026-11-30)
+- [ ] Host acceptance on Ubuntu 24.04 amd64 and on Ubuntu 26.04 arm64; shutdown and
+      maintenance cases on Ubuntu 24.04 arm64
 
 Known limitations: Telegram's hosted Bot API rewrites long and emoji filenames on upload
 (captions keep the full title; see [006 spec](specs/006-media-delivery-titles/spec.md)
-SC-002), and a card tapped within a fraction of a second of appearing can be answered "stale"
-(a fix is planned for the next preview).
+SC-002).
 
 See the [008 validation register](specs/008-public-docker-deployment/validation.md) for
 every gate and its evidence.

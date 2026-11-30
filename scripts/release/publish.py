@@ -154,8 +154,8 @@ def get_release(tag):
 
 
 # The one place that says which readiness gates are still open; update it when a gate closes.
-OPEN_GATES = ('Feature 008 deployment acceptance passed on Ubuntu 26.04 amd64; other hosts and the '
-    'inherited source gate I001-SOURCES remain open')
+OPEN_GATES = ('Feature 008 deployment acceptance passed on Ubuntu 26.04 amd64, and installation, update '
+    'and rollback on Ubuntu 24.04 arm64; Ubuntu 24.04 amd64 and Ubuntu 26.04 arm64 hosts remain open')
 
 
 def draft_notes():

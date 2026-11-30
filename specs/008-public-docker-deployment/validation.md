@@ -70,8 +70,8 @@ their pending rows are not a claim that the completed US1 checks were unexecuted
 | F008-RELEASE-POLICY | FR-001–FR-004, FR-020; SC-002 | Controlled | Identity/manifest/source collectors and tamper/failure cases; both imported identities before either push; zero writes on pre-push failure; correct incomplete distribution behavior after push/finalization; immutable pins/least privilege/tag authority/preview | pass |
 | F008-SOURCES | FR-002, FR-004; SC-002 | Public distribution | Both actual-image component closures, Debian Built-Using/system+application Python/unmanaged/embedded coverage and notices; exact source hashes/build materials; anonymous source-only release retrieval before first push; retain sources on later failure | pass |
 | F008-PUBLIC | FR-001, FR-003–FR-004, FR-020; SC-001–SC-002 | Public distribution | Actual preview: anonymous both-platform pull, exact child/index/config joins, local signed raw-index/manifest bundles with trusted numeric repo/workflow/source identity, negative proof, all final public assets redownloaded/hash verified; no rebuild promotion; immutable-release staging | pass |
-| F008-INSTALL | FR-005–FR-010, FR-018–FR-019; SC-003–SC-004 | Deployment-network/manual | Clean supported host guide walkthrough, secret ownership as UID 10001, local preflight vs remote token validity, exact digest polling/fresh health and representative native media delivery | pass (operator host Ubuntu 26.04 amd64, 2026-11-23); other host combinations pending in the supported-host matrix |
-| F008-UPDATE | FR-011–FR-015, FR-019; SC-003, SC-005–SC-006 | Deployment-network/manual | Failed pull/preflight leaves old poller uninterrupted; successful update; timeout/failure/interruption stops candidate; finite 180s health wait; protected selection persistence; explicit current-settings rollback incl unavailable/incompatible failure; migration/recovery of local image ID; one poller | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26); other host combinations pending |
+| F008-INSTALL | FR-005–FR-010, FR-018–FR-019; SC-003–SC-004 | Deployment-network/manual | Clean supported host guide walkthrough, secret ownership as UID 10001, local preflight vs remote token validity, exact digest polling/fresh health and representative native media delivery | pass (operator host Ubuntu 26.04 amd64, 2026-11-23; Ubuntu 24.04 arm64 Lima VM, 2026-11-30); Ubuntu 24.04 amd64 and 26.04 arm64 pending in the supported-host matrix |
+| F008-UPDATE | FR-011–FR-015, FR-019; SC-003, SC-005–SC-006 | Deployment-network/manual | Failed pull/preflight leaves old poller uninterrupted; successful update; timeout/failure/interruption stops candidate; finite 180s health wait; protected selection persistence; explicit current-settings rollback incl unavailable/incompatible failure; migration/recovery of local image ID; one poller | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26; Ubuntu 24.04 arm64 Lima VM update, rollback and removal preview.8 ↔ preview.9, 2026-11-30, failure/interruption cases not run there); other host combinations pending |
 | F008-SHUTDOWN | FR-014, FR-019, FR-021; SC-006 | Deployment-network/manual | Real active-work shutdown <=20s, child termination/reaping and scratch/upload cleanup, no duplicate uncertain/canceled sends; fresh request after recovery | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26); other host combinations pending |
 | F008-OPERATIONS | FR-015–FR-017, FR-019; SC-003, SC-007 | Deployment-network/manual | Token rotation/recreated file mount, console privacy/status/resources, optional 002 diagnostics, unexpected process exit, reboot and intentional stop, upstream outage/recovery with no health restart loop/additional poller, backup/restore/removal | pass (operator host Ubuntu 26.04 amd64, preview.7, T065 2026-11-26/27); other host combinations pending |
 | F008-ASSESSMENT | FR-019–FR-021; SC-008 | Deployment-network/manual | Execute/assess full inherited matrix, classify every failure from evidence, reconcile actual release/README/deployment capability claims; distinguish feature completion from stable readiness | pass (T066 assessment 2026-11-27; T067 reconciliation 2026-11-27) |
@@ -91,7 +91,7 @@ outcomes as failure/refusal evidence, never as successful media support.
 | gate_id | requirement_ids / original gate | class | Required execution / earlier evidence index | result |
 |---|---|---|---|---|
 | I001-CONTROLLED | 001 FR/SC controlled acceptance; 008 FR-021 | Controlled | Full media/adapter/delivery/lifecycle regression suite; [001 validation](../001-media-download/validation.md) | pass |
-| I001-SOURCES | 001 FR-002, SC-001; T026/T074 | Deployment-network/manual | Full five-category inspect/download native formats, actual bytes, anonymous access and limitations; earlier 001 validation including 2026-09-21/22 attempts | fail (T066 S0 2026-11-27: live-suite Instagram video hits the pre-existing `vp09` codec-family defect, but the bot's card picks H.264 and delivered the reel 4/4 in S2; Instagram image anonymous 401 persisted 3 h with a plain Instaloader baseline, source-blocked) |
+| I001-SOURCES | 001 FR-002, SC-001; T026/T074 | Deployment-network/manual | Full five-category inspect/download native formats, actual bytes, anonymous access and limitations; earlier 001 validation including 2026-09-21/22 attempts | pass (preview.9 on production, 2026-11-29/30: production e2e delivered all five categories including the Instagram picture; live matrix 9/9 on the same code). Earlier: fail at T066 S0 2026-11-27 (`vp09` codec family, fixed in preview.8; Instagram image anonymous 401 through Instaloader, rerouted through yt-dlp in preview.9) |
 | I001-RUNTIME | 001 SC-007; T053/T075 | Native container | Constrained container build/start/config plus real dedicated-bot polling, fresh health, active-work shutdown/child cleanup; [001 runtime evidence](../001-media-download/validation.md) | pass (preview.7 on Ubuntu 26.04 amd64, T066 S0 2026-11-27) |
 | I001-TELEGRAM | 001 SC-001, SC-005–SC-006; T054/T076 | Deployment-network/manual | Deployment-network five categories and two independent accounts; originating-chat isolation, repeated/forged/stale selections, available audio-only/absent-audio, native received output | pass (T066 S1–S4 2026-11-27; B on A's card and forged callback not executable live) |
 | I001-TIMING | 001 SC-002–SC-003; T055/T080 | Deployment-network/manual | 20 eligible inspections: >=19 acknowledgments <=2s and previews <=30s; 20 eligible <=20MB deliveries: >=19 <=2min; <=2 global/<=1 Instagram concurrency; document exclusions/replacements | pass (T066 S2 2026-11-27, automated client) |
@@ -2511,3 +2511,103 @@ container used it; still published); preview.7 stays as the rollback target.
 project when a release containing the route is deployed and checked on production.
 Instaloader remains as a fallback; removing it is a separate dependency decision. Next:
 commit, then the release lessons (no-cache inventory, branch CI) and preview.9.
+
+### Preview.9 release, production update and production e2e — 2026-11-29/30
+
+- gate_id / requirement_ids: F008-RELEASE-POLICY, F008-SOURCES, F008-UPDATE; I001-SOURCES,
+  I001-TELEGRAM (deployed bot); 001 FR-002, SC-001; FR-002, FR-004; SC-002.
+- class: Release run plus real host. gate_scope: the preview.9 candidate (per-case live matrix,
+  Instagram image route) in a published preview. result / failure_class: **pass / none**.
+- release / platform: `v0.1.0-preview.9` and `sources-v0.1.0-preview.9`, annotated, pushed
+  atomically on `423339c`; index `sha256:c1d09d6ed85d39c94b1dc1443a430ea657d1c04cd1f7235c4e74c02a4352fe4b`
+  (amd64 `sha256:2a1335de…0a32`, arm64 `sha256:8e24cb73…1db9`).
+- environment: maintainer workstation (pre-tag), GitHub-hosted release workflow; operator's
+  Ubuntu 26.04.1 amd64 host (Engine 29.10.0, Compose v5.8.0); e2e test account against the
+  production bot.
+
+**Pre-tag checks on `423339c`.** Controlled suite 1224 passed; `uv build`,
+`publish.audit_pins()` and `git diff --check 3dde9fc..HEAD` passed; no `*-v0.1.0-preview.9`
+tags existed. No-cache arm64 inventory (`docker build --no-cache --pull`, image
+`sha256:0bf1d27f…`) resolves **317 of 317** components, so the policy is unchanged. Push CI
+46293251542 passed with `sources` skipped (no release input changed); a manual dispatch
+46293865631 ran the full job set, `sources` included (17 min), proving amd64 and arm64
+resolution before the tag. The tag sits on the code commit, not on a pre-tag record commit:
+these checks are recorded here instead.
+
+**Release run 46295681790: success.** authority, checks (`sources` 18 min), source-release,
+promote and evidence all passed. Accepted notes still name I001-SOURCES as open; that was
+true at publication, and the gate closes below (`publish.OPEN_GATES` updated afterwards for
+the next release). The sources release holds 6 assets.
+
+**Independent verification on the host.** `fetch_public.py` downloaded the public materials
+anonymously (`notices.tar.gz` reused by matching hash from preview.8) and verified them with
+the `423339c` verifier and policy: `result: pass`.
+
+**Production update preview.8 → preview.9.** Guide block 09, verbatim from a `423339c` export
+(blocks 03, 08 and 09 unchanged since preview.8), run by the operator with `p9-update.sh`:
+verify "Release check passed", pull, preflight "configuration valid" with the token
+redacted; preview.8 stopped 20:08:01–20:08:04 UTC, preview.9 started 20:08:04.96 and was
+healthy at 20:08:16 (about 15 s without polling); selection persisted and confirmed. Runner
+log: no token-like string, no error.
+
+**e2e against production: 20 passed, 1 skipped** (6 min, 2026-11-30). The skip is the opt-in
+expiry case; there is no xfail: the Instagram picture is delivered by the deployed bot.
+Bot log: 285 lines, no traceback, no token-like string, no unawaited coroutine; one
+`telegram connection failed (Bad Gateway); retrying` at startup, retried without effect;
+20 confirmed deliveries (13 YouTube, 5 LinkedIn, 2 Instagram) and the expected `too_large`
+refusal. `docker ps` afterwards: `openmedia-openmedia-1` on `c1d09d6ed85d`, healthy.
+
+**I001-SOURCES closes.** All five source categories now deliver through the deployed bot on
+the deployment network, and the per-case live matrix passed 9/9 on the same code
+(candidate record above). Sources change without notice; this records the 2026-11-29/30
+outcome, not future availability.
+
+**Limitations / next action.** Instaloader stays as a fallback (separate dependency
+decision). Production keeps preview.8 (`f0bae20f…`) and preview.7 (`8c27c75f…`) images as
+rollback targets.
+
+### Second host: Ubuntu 24.04 arm64 in a Lima VM — 2026-11-30
+
+- gate_id / requirement_ids: F008-INSTALL, F008-UPDATE (rollback and removal included);
+  I001-TELEGRAM (dev bot); FR-005–FR-015, FR-018–FR-019; SC-003–SC-005.
+- class: Deployment-network/manual. gate_scope: supported-host matrix entry **Ubuntu 24.04
+  arm64**. result / failure_class: **pass (installation, update, rollback, removal) / none**.
+- release / platform: preview.8 (`f0bae20f…87b0`, revision `3dde9fc`) installed, updated to
+  preview.9 (`c1d09d6e…fe4b`, revision `423339c`), rolled back to preview.8; linux/arm64.
+  Guide blocks verbatim from a `423339c` export.
+- environment: Lima 2.3.0 VM (Apple Virtualization `vz`, 4 CPUs, 4 GiB, 30 GiB) on the
+  maintainer's macOS arm64 workstation; Ubuntu 24.04.5 LTS cloud image (release 20261017),
+  systemd, no host directories mounted, user-mode NAT network; Python 3.12.3; Docker Engine
+  29.10.1 and Compose v5.8.1 from Docker's APT repository; security options apparmor,
+  seccomp, cgroupns (no rootless, no userns). The dev bot token; no other poller for it ran.
+
+**Steps (all exit 0).**
+- Block 01 (clean-host Docker install and flag checks) passed as written.
+- Block 30 installed the pinned gh 2.103.3 for arm64; `fetch_public.py` verified preview.8 and
+  preview.9 anonymously (`result: pass` both); block 32's modified index failed verification
+  as required.
+- Block 02 provisioned `/opt/openmedia`: `secrets/` root 0700, token `root:10001` 0640. Its two
+  `sudoedit` calls ran through a non-interactive `SUDO_EDITOR` stand-in (the digest into
+  `deploy.env`, the token from the Keychain through a pipe into a RAM file removed right
+  after). Block 04 preflight: "configuration valid", token redacted.
+- Block 05 first activation of preview.8: healthy, identity checked.
+- Block 09 update to preview.9 (verify, pull, preflight, stop, start, persist, confirm):
+  stopped 06:04:05–06:04:08 UTC, healthy 06:04:24 (about 19 s without polling).
+- e2e against the VM bot (dev target): **20 passed, 1 skipped** (expiry, opt-in), 6 min; bot
+  log 290 lines, no traceback, no token-like string; 20 confirmed deliveries (13 YouTube,
+  5 LinkedIn, 2 Instagram including the picture) and the expected `too_large` refusal.
+- Block 11 explicit rollback to preview.8: healthy and selected about 4 s after the start.
+- Block 24 removal: containers and network gone, no `openmedia` container left.
+- Afterwards the token file was shredded and the VM deleted.
+
+**Observations.** Two setup errors in the maintainer's driver, not the guide: `CANDIDATE_IMAGE`
+set before sourcing block 03 (which resets it to the placeholder) made `dc` refuse at block
+04 before any pull, and the first `SUDO_EDITOR` stand-in did not match sudoedit's temporary
+name, so `sudoedit` reported `deploy.env unchanged` and block 02 still exited 0. The guide's
+digest-shape check then stopped preflight, so an unedited `deploy.env` cannot reach
+activation.
+
+**Limitations / next action.** A VM on a workstation with NAT networking, not an operator
+server. Shutdown (F008-SHUTDOWN) and maintenance (F008-OPERATIONS) cases were not run on
+this combination, and no real delivery followed the rollback (health and identity only).
+Ubuntu 24.04 amd64 and Ubuntu 26.04 arm64 remain without host acceptance.
