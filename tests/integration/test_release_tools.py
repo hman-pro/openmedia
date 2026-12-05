@@ -362,7 +362,8 @@ def test_release_notes_name_only_the_gates_still_open():
         assert 'I001-SOURCES' not in notes
         assert 'Ubuntu 26.04 amd64' in notes
         assert 'Ubuntu 24.04 arm64' in notes
-        assert 'Ubuntu 24.04 amd64 and Ubuntu 26.04 arm64' in notes
+        assert 'Ubuntu 26.04 arm64' in notes
+        assert 'Ubuntu 24.04 amd64 host remains open' in notes
         assert 'deployment acceptance remain open' not in notes.lower()
         assert 'deployment acceptance and' not in notes.lower()
     assert 'sources-v0.1.0-preview.10' in publish.accepted_notes('v0.1.0-preview.10')

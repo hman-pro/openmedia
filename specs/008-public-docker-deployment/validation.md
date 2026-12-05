@@ -70,10 +70,10 @@ their pending rows are not a claim that the completed US1 checks were unexecuted
 | F008-RELEASE-POLICY | FR-001–FR-004, FR-020; SC-002 | Controlled | Identity/manifest/source collectors and tamper/failure cases; both imported identities before either push; zero writes on pre-push failure; correct incomplete distribution behavior after push/finalization; immutable pins/least privilege/tag authority/preview | pass |
 | F008-SOURCES | FR-002, FR-004; SC-002 | Public distribution | Both actual-image component closures, Debian Built-Using/system+application Python/unmanaged/embedded coverage and notices; exact source hashes/build materials; anonymous source-only release retrieval before first push; retain sources on later failure | pass |
 | F008-PUBLIC | FR-001, FR-003–FR-004, FR-020; SC-001–SC-002 | Public distribution | Actual preview: anonymous both-platform pull, exact child/index/config joins, local signed raw-index/manifest bundles with trusted numeric repo/workflow/source identity, negative proof, all final public assets redownloaded/hash verified; no rebuild promotion; immutable-release staging | pass |
-| F008-INSTALL | FR-005–FR-010, FR-018–FR-019; SC-003–SC-004 | Deployment-network/manual | Clean supported host guide walkthrough, secret ownership as UID 10001, local preflight vs remote token validity, exact digest polling/fresh health and representative native media delivery | pass (operator host Ubuntu 26.04 amd64, 2026-11-23; Ubuntu 24.04 arm64 Lima VM, 2026-11-30); Ubuntu 24.04 amd64 and 26.04 arm64 pending in the supported-host matrix |
-| F008-UPDATE | FR-011–FR-015, FR-019; SC-003, SC-005–SC-006 | Deployment-network/manual | Failed pull/preflight leaves old poller uninterrupted; successful update; timeout/failure/interruption stops candidate; finite 180s health wait; protected selection persistence; explicit current-settings rollback incl unavailable/incompatible failure; migration/recovery of local image ID; one poller | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26; Ubuntu 24.04 arm64 Lima VM update, rollback and removal preview.8 ↔ preview.9, 2026-11-30, failure/interruption cases not run there); other host combinations pending |
-| F008-SHUTDOWN | FR-014, FR-019, FR-021; SC-006 | Deployment-network/manual | Real active-work shutdown <=20s, child termination/reaping and scratch/upload cleanup, no duplicate uncertain/canceled sends; fresh request after recovery | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26); other host combinations pending |
-| F008-OPERATIONS | FR-015–FR-017, FR-019; SC-003, SC-007 | Deployment-network/manual | Token rotation/recreated file mount, console privacy/status/resources, optional 002 diagnostics, unexpected process exit, reboot and intentional stop, upstream outage/recovery with no health restart loop/additional poller, backup/restore/removal | pass (operator host Ubuntu 26.04 amd64, preview.7, T065 2026-11-26/27); other host combinations pending |
+| F008-INSTALL | FR-005–FR-010, FR-018–FR-019; SC-003–SC-004 | Deployment-network/manual | Clean supported host guide walkthrough, secret ownership as UID 10001, local preflight vs remote token validity, exact digest polling/fresh health and representative native media delivery | pass (operator host Ubuntu 26.04 amd64, 2026-11-23; Ubuntu 24.04 arm64 Lima VM, 2026-11-30 and 2026-12-05; Ubuntu 26.04 arm64 Lima VM, 2026-12-05); Ubuntu 24.04 amd64 pending in the supported-host matrix |
+| F008-UPDATE | FR-011–FR-015, FR-019; SC-003, SC-005–SC-006 | Deployment-network/manual | Failed pull/preflight leaves old poller uninterrupted; successful update; timeout/failure/interruption stops candidate; finite 180s health wait; protected selection persistence; explicit current-settings rollback incl unavailable/incompatible failure; migration/recovery of local image ID; one poller | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26; Ubuntu 24.04 arm64 and Ubuntu 26.04 arm64 Lima VMs, preview.8 ↔ preview.9 with every failure/interruption case except the migration-only IR/MRPE, 2026-12-05); Ubuntu 24.04 amd64 pending |
+| F008-SHUTDOWN | FR-014, FR-019, FR-021; SC-006 | Deployment-network/manual | Real active-work shutdown <=20s, child termination/reaping and scratch/upload cleanup, no duplicate uncertain/canceled sends; fresh request after recovery | pass (operator host Ubuntu 26.04 amd64, preview.6 ↔ preview.7, T064 run 2 2026-11-26; Ubuntu 24.04 arm64 and Ubuntu 26.04 arm64 Lima VMs, preview.9, 2026-12-05); Ubuntu 24.04 amd64 pending |
+| F008-OPERATIONS | FR-015–FR-017, FR-019; SC-003, SC-007 | Deployment-network/manual | Token rotation/recreated file mount, console privacy/status/resources, optional 002 diagnostics, unexpected process exit, reboot and intentional stop, upstream outage/recovery with no health restart loop/additional poller, backup/restore/removal | pass (operator host Ubuntu 26.04 amd64, preview.7, T065 2026-11-26/27; Ubuntu 24.04 arm64 and Ubuntu 26.04 arm64 Lima VMs, preview.9, 2026-12-05, rotation without revocation); Ubuntu 24.04 amd64 pending |
 | F008-ASSESSMENT | FR-019–FR-021; SC-008 | Deployment-network/manual | Execute/assess full inherited matrix, classify every failure from evidence, reconcile actual release/README/deployment capability claims; distinguish feature completion from stable readiness | pass (T066 assessment 2026-11-27; T067 reconciliation 2026-11-27) |
 
 F008-INSTALL/UPDATE/SHUTDOWN/OPERATIONS records identify the actual tested Ubuntu
@@ -2611,3 +2611,107 @@ activation.
 server. Shutdown (F008-SHUTDOWN) and maintenance (F008-OPERATIONS) cases were not run on
 this combination, and no real delivery followed the rollback (health and identity only).
 Ubuntu 24.04 amd64 and Ubuntu 26.04 arm64 remain without host acceptance.
+
+### Ubuntu 26.04 arm64 full host acceptance, and Ubuntu 24.04 arm64 rerun — 2026-12-05
+
+- gate_id / requirement_ids: F008-INSTALL, F008-UPDATE, F008-SHUTDOWN, F008-OPERATIONS;
+  I001-TELEGRAM (dev bot); FR-005–FR-019, FR-021; SC-003–SC-007.
+- class: Deployment-network/manual. gate_scope: supported-host matrix entries **Ubuntu 26.04
+  arm64** (new) and **Ubuntu 24.04 arm64** (adds the update-failure, shutdown and maintenance
+  cases the 2026-11-30 run did not cover). result / failure_class: **pass on both / none**.
+- release / platform: preview.8 (`f0bae20f…87b0`, revision `3dde9fc`) installed, updated to
+  preview.9 (`c1d09d6e…fe4b`, revision `423339c`); linux/arm64. Guide blocks verbatim from an
+  `e69f2b4` export (the guide's commands are unchanged since `423339c`; only host-status prose
+  differs).
+- environment: one fresh Lima 2.3.0 VM per host (Apple `vz`, 4 CPUs, 4 GiB, 30 GiB, no host
+  mounts, user-mode NAT) on the maintainer's macOS arm64 workstation. Ubuntu 26.04.1 LTS
+  (kernel 7.0.0-38, Python 3.14.4) and Ubuntu 24.04.5 LTS (kernel 6.8.0-147, Python 3.12.3);
+  Docker Engine 29.10.1 and Compose 5.8.1 from Docker's APT repository; security options
+  apparmor, seccomp, cgroupns. The dev bot token, piped from the Keychain into a RAM file and
+  shredded afterwards; no other poller for it ran. Both VMs deleted afterwards.
+- execution: the T063/T064/T065 runners adapted for a fresh VM, driven end to end without an
+  operator terminal. A Mac-side robot operator answered each runner prompt through the e2e test
+  account (Telegram user API: send the link, tap, report what arrived); `sudoedit` ran a
+  non-interactive editor stand-in; IS sent one SIGINT to the runner's process group (what a
+  terminal Ctrl-C delivers). Runners, operator and logs are kept outside the repository in
+  `~/openmedia-008-acceptance/lima/`. Every log scanned: 0 exact-token and 0 token-shaped
+  matches.
+
+**Installation (both hosts).** Block 01 passed as written; block 30 installed the pinned gh;
+`fetch_public.py` acquired preview.8 and preview.9 anonymously (`result: pass` both); block 31
+verified both and block 32's modified index failed as required; block 02 provisioned
+`/opt/openmedia` (`secrets/` root 0700, token `root:10001` 0640); block 04 preflight passed;
+block 05 activated preview.8 healthy with identity checked; a real YouTube delivery
+(32,262,889 bytes) followed.
+
+**Update, failures, shutdown, rollback (T064 cases, both hosts).** IR and MRPE do not apply: a
+fresh host has no pre-008 root-Compose project to return to.
+
+| Case | Ubuntu 26.04 arm64 | Ubuntu 24.04 arm64 |
+|---|---|---|
+| N1 failed verification | exit 1; old container kept, selection unchanged | same |
+| N2 tag-qualified selection | exit 2 before any Docker call | same |
+| N3 unavailable digest | exit 1; old kept, selection unchanged | same |
+| UP update-path preflight failure | exit 2; old kept, selection unchanged | same |
+| U1 accepted update (block 09) | exit 0; stop 16:29:28.96, healthy 16:29:39.85 UTC (about 11 s without polling); YouTube delivered | exit 0; YouTube delivered |
+| SD active-work shutdown | stopped during `downloading` in 3.24 s, exit 0, `stopped (reason=signal)`, no yt-dlp/ffmpeg/ffprobe/deno left, interrupted file arrived **none**; fresh delivery after restart | 3.25 s, exit 0, no children, none; fresh delivery |
+| ST stale selection across restart | tap answered "This choice is stale. Submit the link again for current choices."; no file | same |
+| RB explicit rollback (block 11) | exit 0; LinkedIn delivered | same |
+| MP missing previous image | exit 1, nothing running; recovery exit 0 | same |
+| IC-a malformed credential | exit 2, no startup | same |
+| IC-b Telegram-rejected credential | exit 1 after 1 s; fake token in console 0, redacted mentions 4 | exit 1 after 2 s; 0 / 4 |
+| TO timed-out start | Telegram dropped for containers 5 s after start; `start_checked` exit 1 after 186 s, candidate stopped | exit 1 after 185 s |
+| IS interrupted start | SIGINT 3 s into the health wait; exit 130, no container left; recovery exit 0 | same |
+
+Afterwards block 09 updated preview.8 → preview.9 again (26.04: 77 s including verification;
+24.04: 84 s) and LinkedIn delivered. On 26.04 the e2e suite then ran against the VM bot:
+**20 passed, 1 skipped** (expiry, opt-in) in 6 min; bot log 283 lines, no traceback, no
+token-shaped string, no URL; 20 confirmed deliveries (13 YouTube, 5 LinkedIn, 2 Instagram
+including the picture). The 24.04 e2e suite already passed on 2026-11-30 and was not repeated.
+
+**Maintenance (T065 sessions on preview.9, both hosts).**
+- OP-INSPECT (blocks 17, 18): privacy scan 0/0/0; no container created; memory limit 2 GiB,
+  `/tmp` tmpfs 512 MiB.
+- OP-DIAGNOSTICS-OFF: setting 0, no host directory, nothing in `/var/log/openmedia`.
+- OP-DIAGNOSTICS-ON (block 19, edits scripted): directory `10001:10001 700`, today's file 0600
+  with 38 entries including the refusal; 0 token-shaped in the file; console privacy 0/0/0;
+  16 seeded day files reduced to today plus 12 (48,008,465 bytes, limit 50,000,000); no
+  healthcheck writes over 70 s idle; the file survived recreation; disabling restored the
+  reviewed settings, then the directory was deleted.
+- OP-EXIT (block 25): same container recovered healthy in 12 s on both hosts (restarts 0 → 1).
+  On 26.04 the LinkedIn delivery right after was refused as login-only; the same link
+  delivered 5 minutes later (after OP-ROTATE), so the refusal is recorded as a transient source
+  condition, not a recovery failure. On 24.04 it delivered.
+- OP-OUTAGE (block 28): unhealthy at 171 s (26.04) and 165 s (24.04) after disconnect; after
+  reconnecting, healthy again in 44 s and 45 s, same container, StartedAt and restart count
+  unchanged; delivery followed.
+- OP-ROTATE (block 21): exit 0, no temporary token files left, secret `root:10001 640`,
+  delivery followed. The replacement was the current dev token, not a BotFather-revoked
+  one: the procedure and the recreated file mount are covered; a real revocation was covered
+  on the production host (T065).
+- OP-ROTATE-FAIL: invalid local input exit 2, nothing running; remotely rejected input exit 1,
+  nothing running, fake token in console 0 (4 redacted mentions); corrected input from the
+  stopped state exit 0; delivery followed.
+- OP-REBOOT (block 26, guest reboot): boot ID changed; the same container recovered healthy
+  (26.04: by 21 s after Engine availability) with no `up`/`start`; delivery followed.
+- OP-STOP (block 27): after the intentional stop and reboot, nothing ran for 188 s (26.04) and
+  185 s (24.04) after Engine availability; the retained container stayed stopped; a deliberate
+  restart delivered.
+- OP-BACKUP (block 22) to a LUKS2 (aes-xts-plain64, 512-bit) loop-file filesystem at the
+  guide's mount point: directory 0700, files 0600 root, no media or diagnostics.
+- OP-REMOVE (block 24): exit 0; no unrelated service or container changed; configuration
+  retained.
+- OP-RESTORE (blocks 23, 04, 05): exit 0; modes restored (`/opt/openmedia` 0750, compose 0640,
+  deploy.env 0600, `secrets/` 0700, token `root:10001 0640`); a card left untapped across the
+  removal answered "stale" with no file; a fresh delivery followed.
+
+**Observations.** Runner-only gaps, not product defects: the session C line listing backup
+modes printed empty because its glob expanded without root (checked separately as root,
+above); the B2 "healthy N s after Engine" line printed nothing (Engine events query), so the
+26.04 recovery time is bounded by the runner's own timestamps instead. One VM clock step
+(the N2/N3 step timestamps are out of order within the same second) did not affect any
+measured interval.
+
+**Limitations / next action.** VMs on a workstation with NAT networking, not operator servers;
+guest reboots, not power cycles. Ubuntu 24.04 amd64 remains without host acceptance; the same
+runners can drive it on an amd64 machine.

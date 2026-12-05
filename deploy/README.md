@@ -15,8 +15,9 @@ Use Bash on **Ubuntu 24.04 or 26.04 LTS, amd64 or arm64**, with standard rootful
 Docker Engine. Rootless Docker and user-namespace remapping require a separate design.
 These are supported targets; actual host acceptance for each combination is tracked in
 [validation](../specs/008-public-docker-deployment/validation.md): Ubuntu 26.04 amd64 passed
-(T063–T065); Ubuntu 24.04 arm64 passed installation, update, rollback and removal in a VM
-(2026-11-30); Ubuntu 24.04 amd64 and 26.04 arm64 have no recorded host acceptance.
+(T063–T065); Ubuntu 24.04 arm64 and 26.04 arm64 passed the same installation, update,
+rollback, shutdown and maintenance cases in VMs (2026-12-05); Ubuntu 24.04 amd64 has no
+recorded host acceptance.
 Use one operator/change session. The bot needs outbound HTTPS to Telegram and the media
 sources, DNS, and HTTPS to GHCR/GitHub for release acquisition; it opens no inbound ports.
 Do not add a second process manager or another polling service.
@@ -245,8 +246,8 @@ poll history; `--healthcheck` never creates a second poller (0 healthy, 1 unheal
 preflight is not real-token acceptance. Record actual OS/architecture, Engine/Compose,
 verified source/index identity, health outcome and representative real Telegram delivery
 for **T063** before claiming installation acceptance. T063 passed on Ubuntu 26.04 amd64,
-and installation passed on Ubuntu 24.04 arm64 (VM, 2026-11-30); the other combinations
-remain pending.
+and installation passed on Ubuntu 24.04 arm64 and 26.04 arm64 (VMs, 2026-12-05); Ubuntu
+24.04 amd64 remains pending.
 
 ## Update, rollback, and migration
 

@@ -1,4 +1,4 @@
-# Resume feature 008 — updated 2026-11-30
+# Resume feature 008 — updated 2026-12-05
 
 Do not cancel running workflows. Check their actual status before acting on one.
 Never move or delete tags, overwrite a published image version, replace immutable
@@ -14,12 +14,13 @@ step below; this file is only the resume point.
   production host by operator choice.
 - **Production:** preview.9 running and selected on the host since 2026-11-29 20:08 UTC;
   e2e against production passed 20/20 (Instagram picture delivered). I001-SOURCES closed.
-- **Ubuntu 24.04 arm64** passed installation, update, rollback and removal in a Lima VM
-  (2026-11-30, dev bot, VM deleted afterwards).
+- **Ubuntu 24.04 arm64 and 26.04 arm64** passed installation, update and rollback (every
+  failure/interruption case except the migration-only IR/MRPE), shutdown and maintenance in
+  fresh Lima VMs (2026-12-05, dev bot, robot operator through the e2e test account, VMs
+  deleted afterwards). Runners and logs: `~/openmedia-008-acceptance/lima/` on the Mac.
 - **T066–T068 done (2026-11-27).** Feature 008 is complete as a preview. T067 reconciled
   `README.md`, `deploy/README.md`, the preview.7 release notes (update paragraph) and the
-  validation register. Stable promotion still needs Ubuntu 24.04 amd64 and 26.04 arm64 host
-  acceptance, plus shutdown and maintenance cases on 24.04 arm64.
+  validation register. Stable promotion still needs Ubuntu 24.04 amd64 host acceptance.
 
 ## Next steps
 
@@ -38,6 +39,13 @@ step below; this file is only the resume point.
    01, 30, 32, 02, 04, 05, 09, 11, 24 verbatim; e2e 20 passed against it. Open: Ubuntu 24.04
    amd64 and 26.04 arm64 hosts (Lima can run 26.04 arm64 the same way; amd64 needs an amd64
    machine or slow emulation), shutdown/maintenance on 24.04 arm64.
+   Done 2026-12-05: Ubuntu 26.04 arm64 (full INSTALL/UPDATE/SHUTDOWN/OPERATIONS) and the
+   Ubuntu 24.04 arm64 rerun with shutdown and maintenance, both in Lima VMs driven by
+   `~/openmedia-008-acceptance/lima/chain.sh` (install → T064 cases → update → T065 A, B1–B3,
+   C) with `robot_operator.py` answering prompts. Open: **Ubuntu 24.04 amd64** only. Options:
+   a KVM VM on the production host (amd64, native speed; dev token only), Lima x86_64
+   emulation on the Mac (slow), or a short-lived cloud VM. The runners need only `limactl`
+   replaced by `ssh` for a non-Lima VM.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
 3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
    `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
