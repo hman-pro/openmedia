@@ -18,3 +18,17 @@ Synthetic mixed audio/video inspection sample derived from youtube-video.json,
 with invented artwork and a second native audio format for ranking. All hosts and
 metadata are sanitized placeholders. This is controlled test data, not a live capture
 or evidence of anonymous YouTube Music availability.
+
+## soundcloud-*.json (feature 009)
+
+Structural subsets of the credential-free SoundCloud inspections from 2026-12-06 with yt-dlp
+2026.8.19, recorded in `specs/009-soundcloud-tracks/research.md` (R1).
+- `soundcloud-hls-aac.json`: a current upload offering only HLS AAC at 96 and 160 kbps. The
+  size estimates are as observed for a 180 s track.
+- `soundcloud-mp3-only.json`: an older upload offering a progressive MP3 (protocol `http` with
+  an https URL) and an HLS MP3 of the same bitrate, reached through a secret link.
+- `soundcloud-preview-only.json`: a preview-restricted track whose only formats are
+  `*_preview` at preference −10.
+
+IDs, slugs, titles, uploaders and every URL are invented. No signed URL or client ID is
+included.

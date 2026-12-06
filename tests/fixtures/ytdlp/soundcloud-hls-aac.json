@@ -1,0 +1,58 @@
+{
+  "extractor_key": "Soundcloud",
+  "extractor": "soundcloud",
+  "uploader": "Example Artist",
+  "thumbnail": "https://images.example.invalid/artworks-fixture-original.jpg",
+  "thumbnails": [
+    {
+      "id": "large",
+      "width": 100,
+      "height": 100,
+      "url": "https://images.example.invalid/artworks-fixture-large.jpg"
+    },
+    {
+      "id": "t300x300",
+      "width": 300,
+      "height": 300,
+      "url": "https://images.example.invalid/artworks-fixture-t300x300.jpg"
+    },
+    {
+      "id": "t500x500",
+      "width": 500,
+      "height": 500,
+      "url": "https://images.example.invalid/artworks-fixture-t500x500.jpg"
+    },
+    {
+      "id": "original",
+      "url": "https://images.example.invalid/artworks-fixture-original.jpg"
+    }
+  ],
+  "id": "111111111",
+  "webpage_url": "https://soundcloud.com/example-artist/example-track",
+  "title": "Example Track",
+  "duration": 180.134,
+  "formats": [
+    {
+      "format_id": "hls_aac_96k",
+      "url": "https://playback.example.invalid/aac_96k/playlist.m3u8",
+      "protocol": "m3u8_native",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 96,
+      "tbr": 96,
+      "filesize_approx": 2161607
+    },
+    {
+      "format_id": "hls_aac_160k",
+      "url": "https://playback.example.invalid/aac_160k/playlist.m3u8",
+      "protocol": "m3u8_native",
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "abr": 160,
+      "tbr": 160,
+      "filesize_approx": 3602680
+    }
+  ]
+}

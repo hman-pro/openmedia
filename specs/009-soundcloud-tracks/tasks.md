@@ -11,14 +11,14 @@ implement. Network stays disabled in controlled tests.
 
 ## Phase 1: Setup
 
-- [ ] T001 Record the native-bytes amendment and a feature 009 section:
+- [X] T001 Record the native-bytes amendment and a feature 009 section:
   - In `CLAUDE.md`, under "Deliver source-encoded streams", record that one native audio
     stream may be delivered as the source's own HLS pieces joined in order, for unencrypted
     VOD fMP4 or MP3 playlists, with no FFmpeg; and add a short "SoundCloud (009)" section
     like the 005 one.
   - In `specs/001-media-download/contracts/source-adapters.md`, amend "Source routing" to
     point at `specs/009-soundcloud-tracks/contracts/soundcloud-source.md`.
-- [ ] T002 [P] Build sanitized controlled fixtures from the 2026-12-06 probe shapes in
+- [X] T002 [P] Build sanitized controlled fixtures from the 2026-12-06 probe shapes in
   `tests/fixtures/ytdlp/soundcloud_*.json`, with a `PROVENANCE.md` note. The fixtures:
   - an HLS AAC track (two formats plus the thumbnails list);
   - an MP3-only track (progressive plus HLS);

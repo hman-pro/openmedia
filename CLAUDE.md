@@ -37,6 +37,17 @@ upstream audio versions exist. All inherited anonymous-access, byte-preservation
 deadline, limit, state and diagnostic constraints remain in force. Live/manual/container
 release checks are recorded separately in feature 005 validation.md.
 
+## SoundCloud (009)
+
+Read `specs/009-soundcloud-tracks/tasks.md` and its contracts when changing SoundCloud
+recognition, `on.soundcloud.com` short links, HLS segment downloads, preview refusal or audio
+delivery. A track's identity is its lower-cased `artist/track` path plus any `s-<token>`
+(token case kept), never yt-dlp's numeric id. Tracks run the 005 automatic audio flow but are
+sent with `send_audio` (title, performer, duration, optional ≤ 200 kB ≤ 320 px JPEG cover);
+YouTube Music stays a document. Preview-only tracks are `preview_only`; the original-file
+download needs a login and is never used. Other platforms keep `{"https"}` protocols and
+their extension set.
+
 ## Working rhythm
 
 One branch per feature, one commit per phase.
@@ -54,7 +65,10 @@ Phases are strictly sequential: Setup → Foundational → US1 → US2 → US3 �
 - **Deliver source-encoded streams, never re-encoded.** A choice is one native upstream
   file byte-for-byte, or exactly one video plus one audio stream merged by FFmpeg stream
   copy (`-c copy`) into a compatible container and labeled combined. Transcoding, scaling,
-  and format conversion stay out. FFmpeg only ever reads local files.
+  and format conversion stay out. FFmpeg only ever reads local files. (009) One native
+  audio stream may also be the source's own HLS pieces (init, then segments in playlist
+  order) joined byte-for-byte through the guarded transport, for unencrypted VOD fMP4 or
+  MP3 playlists only. No FFmpeg on that path.
 - **YouTube uses `player_client=default,android`.** `default` supplies fetchable adaptive
   streams; `android` pins muxed format 18. `ios` is SABR-only and unusable. Change the list
   only with fresh live evidence (research §6).
