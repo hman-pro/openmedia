@@ -44,7 +44,7 @@ def test_normalizes_three_explicit_extractors_without_downloading(name: str, pla
     assert all(option.source_format_id not in {"best", "bestvideo+bestaudio"} for option in result.options)
     assert YTDLP_OPTIONS["skip_download"] is True
     assert YTDLP_OPTIONS["extractor_args"] == {"youtube": {"player_client": ["default", "android"]}}
-    assert YTDLP_OPTIONS["allowed_extractors"] == ["Youtube", "LinkedIn", "Instagram"]
+    assert YTDLP_OPTIONS["allowed_extractors"] == ["Youtube", "LinkedIn", "Instagram", "Soundcloud"]
 
 
 def test_offers_native_audio_silent_video_muxed_and_compatible_merge() -> None:
@@ -429,3 +429,103 @@ def test_nonmusic_malformed_format_rows_keep_existing_filtering(row):
     expected = normalize_info(info, max_file_bytes=50_000_000)
     info["formats"].append(row)
     assert normalize_info(info, max_file_bytes=50_000_000) == expected
+
+
+# --- Feature 009: SoundCloud normalization -------------------------------------------------
+
+
+def soundcloud_route(media_id: str = "example-artist/example-track"):
+    from openmedia.sources import SourceRoute
+    return SourceRoute("soundcloud", media_id, f"https://soundcloud.com/{media_id}", "audio")
+
+
+def test_soundcloud_hls_track_keeps_route_identity_and_offers_hls_audio_with_margin() -> None:
+    import math
+    from openmedia.models import MediaKind
+    result = normalize_info(load("soundcloud-hls-aac.json"), max_file_bytes=50_000_000, source_route=soundcloud_route())
+    metadata = result.metadata
+    assert (metadata.platform, metadata.media_id, metadata.canonical_url) == (
+        "soundcloud", "example-artist/example-track", "https://soundcloud.com/example-artist/example-track")
+    assert metadata.media_kind is MediaKind.AUDIO
+    assert metadata.creator == "Example Artist" and metadata.title_or_caption == "Example Track"
+    assert metadata.thumbnail_url == "https://images.example.invalid/artworks-fixture-t300x300.jpg"
+    by_id = {option.source_format_id: option for option in result.options}
+    assert set(by_id) == {"hls_aac_96k", "hls_aac_160k"}
+    for option, approx in ((by_id["hls_aac_96k"], 2161607), (by_id["hls_aac_160k"], 3602680)):
+        assert option.media_type is MediaType.AUDIO and option.extension == "m4a" and option.mime_type.startswith("audio/")
+        assert option.size_kind is SizeKind.ESTIMATED and option.size_bytes == math.ceil(approx * 1.03)
+        assert option.transport_ref["protocol"] == "hls"
+        assert option.transport_ref["url"].endswith("playlist.m3u8")
+
+
+def test_soundcloud_mp3_only_prefers_the_progressive_file_and_keeps_the_secret_token() -> None:
+    route = soundcloud_route("example-artist/old-mix/s-FixTure1")
+    result = normalize_info(load("soundcloud-mp3-only.json"), max_file_bytes=50_000_000, source_route=route)
+    assert result.metadata.canonical_url == "https://soundcloud.com/example-artist/old-mix/s-FixTure1"
+    assert [option.source_format_id for option in result.options] == ["http_mp3_0_0"]
+    option = result.options[0]
+    assert (option.extension, option.mime_type) == ("mp3", "audio/mpeg")
+    assert "protocol" not in option.transport_ref
+
+
+def test_soundcloud_preview_only_track_is_refused() -> None:
+    with pytest.raises(SourceAdapterError) as caught:
+        normalize_info(load("soundcloud-preview-only.json"), max_file_bytes=50_000_000,
+            source_route=soundcloud_route("label-artist/hit-single"))
+    assert caught.value.category is ErrorCategory.PREVIEW_ONLY
+
+
+def test_soundcloud_previews_and_original_download_never_become_options() -> None:
+    info = load("soundcloud-hls-aac.json")
+    preview = load("soundcloud-preview-only.json")["formats"]
+    info["formats"] += preview + [{"format_id": "download", "url": "https://media.example.invalid/original.mp3",
+        "protocol": "https", "ext": "mp3", "vcodec": "none", "acodec": "mp3", "filesize": 1000}]
+    preview_marked_by_preference = dict(info["formats"][0], format_id="hls_aac_64k", preference=-10)
+    info["formats"].append(preview_marked_by_preference)
+    result = normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert {option.source_format_id for option in result.options} == {"hls_aac_96k", "hls_aac_160k"}
+
+
+def test_soundcloud_without_audio_formats_has_no_native_audio_and_checks_platform() -> None:
+    info = load("soundcloud-hls-aac.json"); info["formats"] = []
+    with pytest.raises(SourceAdapterError) as caught:
+        normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert caught.value.category is ErrorCategory.NO_NATIVE_AUDIO
+    info = load("soundcloud-hls-aac.json"); info["extractor_key"] = "Youtube"
+    with pytest.raises(SourceAdapterError) as caught:
+        normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert caught.value.category is ErrorCategory.INVALID_SOURCE_RESPONSE
+
+
+def test_soundcloud_insecure_format_urls_are_never_options() -> None:
+    info = load("soundcloud-mp3-only.json")
+    for item in info["formats"]:
+        item["url"] = item["url"].replace("https://", "http://")
+    with pytest.raises(SourceAdapterError) as caught:
+        normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route("example-artist/old-mix/s-FixTure1"))
+    assert caught.value.category is ErrorCategory.NO_NATIVE_AUDIO
+
+
+def test_margin_selects_96k_when_160k_would_probably_overflow() -> None:
+    from openmedia.choices import choose
+    result = normalize_info(load("soundcloud-hls-aac.json"), max_file_bytes=3_650_000, source_route=soundcloud_route())
+    # 3,602,680 fits raw but not with the 3% margin (3,710,761); 96k (2,226,456) fits.
+    picked = choose(result.options, media_kind=result.metadata.media_kind, max_file_bytes=3_650_000)
+    assert picked.automatic and [option.source_format_id for option in picked.options] == ["hls_aac_96k"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"format_id": "hls-a", "protocol": "m3u8_native", "url": "https://media.example.invalid/a.m3u8", "ext": "m4a",
+     "vcodec": "none", "acodec": "mp4a.40.2", "abr": 999, "filesize": 10},
+    {"format_id": "mp3-a", "protocol": "https", "url": "https://media.example.invalid/a.mp3", "ext": "mp3",
+     "vcodec": "none", "acodec": "mp3", "abr": 999, "filesize": 10},
+    {"format_id": "http-a", "protocol": "http", "url": "https://media.example.invalid/a.m4a", "ext": "m4a",
+     "vcodec": "none", "acodec": "mp4a.40.2", "abr": 999, "filesize": 10},
+], ids=["hls", "mp3", "http"])
+@pytest.mark.parametrize("route", ["music", "video"])
+def test_other_platforms_keep_their_protocol_and_extension_sets(extra, route) -> None:
+    info = load("youtube-music.json")
+    baseline = normalize_info(info, max_file_bytes=50_000_000, source_route=music_route() if route == "music" else None)
+    info["formats"].append(extra)
+    changed = normalize_info(info, max_file_bytes=50_000_000, source_route=music_route() if route == "music" else None)
+    assert [o.source_format_id for o in changed.options] == [o.source_format_id for o in baseline.options]

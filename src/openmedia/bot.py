@@ -114,6 +114,9 @@ def _guidance(error: ErrorCategory, stage: str) -> str | None:
             "That content can't be opened without logging in. It may be private, removed, "
             "or shared only with the author's followers or connections. Send another public link."
         )
+    if error is ErrorCategory.PREVIEW_ONLY:
+        # 009 FR-008: never a clip in place of the track; no length, previews vary.
+        return "SoundCloud only offers a preview of this track without logging in. Send another public track link."
     if error is ErrorCategory.NO_NATIVE_AUDIO:
         return "The source has no downloadable native audio-only option. Send another public track link."
     if error is ErrorCategory.NO_FORMATS:

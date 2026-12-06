@@ -7,6 +7,7 @@ Telegram boundary.
 
 from __future__ import annotations
 
+import math
 import mimetypes
 import json
 import shutil
@@ -22,6 +23,7 @@ from openmedia.presentation import sort_options
 from openmedia.sources import (
     DownloadInput,
     DownloadResult,
+    EXPIRED_URL,
     ErrorCategory,
     GuardedTransport,
     InspectInput,
@@ -50,8 +52,16 @@ YTDLP_OPTIONS: Mapping[str, Any] = {
     "plugin_dirs": [],
     "remote_components": set(),
     "js_runtimes": {"deno": {}},
-    "allowed_extractors": ["Youtube", "LinkedIn", "Instagram"],
+    # Each entry is a full-match regex over extractor names: "Soundcloud" loads only the
+    # single-track extractor, never SoundcloudSet/User/Playlist (009 contract).
+    "allowed_extractors": ["Youtube", "LinkedIn", "Instagram", "Soundcloud"],
 }
+
+# Feature 009 (research R6/R7): SoundCloud alone may offer HLS audio and progressive MP3.
+SOUNDCLOUD_PROTOCOLS = frozenset({"https", "http", "m3u8_native"})
+AUDIO_EXTENSIONS = frozenset({"mp4", "webm", "m4a", "opus"})
+SOUNDCLOUD_EXTENSIONS = AUDIO_EXTENSIONS | {"mp3"}
+HLS_SIZE_MARGIN = 1.03
 
 _EXTRACTOR_PLATFORM = {
     "youtube": "youtube",
@@ -60,6 +70,7 @@ _EXTRACTOR_PLATFORM = {
     "linkedinpost": "linkedin",
     "linkedin": "linkedin",
     "instagram": "instagram",
+    "soundcloud": "soundcloud",
 }
 
 
@@ -173,6 +184,49 @@ def _combined_size(
     return video_size + audio_size, kind
 
 
+def _allowed_protocol(item: Mapping[str, Any], *, soundcloud: bool) -> bool:
+    protocol = item.get("protocol")
+    if protocol in ALLOWED_PROTOCOLS:
+        return True
+    # yt-dlp labels SoundCloud's progressive MP3 "http" although its URL is https (009 R7).
+    url = item.get("url")
+    return soundcloud and protocol in SOUNDCLOUD_PROTOCOLS and isinstance(url, str) and url.startswith("https://")
+
+
+def _is_preview(item: Mapping[str, Any]) -> bool:
+    """The extractor's own preview marking (009 R2), never a duration guess."""
+    return str(item.get("format_id", "")).endswith("_preview") or item.get("preference") == -10
+
+
+def _soundcloud_candidates(candidates: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Drop the login-only original, previews, and HLS copies of a progressive file."""
+    candidates = [item for item in candidates if item.get("format_id") != "download"]
+    full = [item for item in candidates if not _is_preview(item)]
+    if candidates and not full:
+        raise SourceAdapterError(ErrorCategory.PREVIEW_ONLY, stage="inspection")
+    progressive = {
+        (str(item.get("acodec")).lower(), item.get("abr") or item.get("tbr"))
+        for item in full
+        if item.get("protocol") != "m3u8_native"
+    }
+    return [
+        item
+        for item in full
+        if item.get("protocol") != "m3u8_native"
+        or (str(item.get("acodec")).lower(), item.get("abr") or item.get("tbr")) not in progressive
+    ]
+
+
+def _soundcloud_cover(info: Mapping[str, Any]) -> str | None:
+    """The 300×300 artwork serves both the card and the audio cover (009 R8)."""
+    thumbnails = info.get("thumbnails")
+    if isinstance(thumbnails, list):
+        for item in thumbnails:
+            if isinstance(item, Mapping) and item.get("id") == "t300x300" and _text(item.get("url")):
+                return _text(item.get("url"))
+    return _text(info.get("thumbnail"))
+
+
 def _range_bytes(item: Mapping[str, Any]) -> int | None:
     # yt-dlp's own YouTube download size per request; a whole-file GET is throttled upstream.
     options = item.get("downloader_options")
@@ -202,9 +256,13 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
     canonical_url = _text(info.get("webpage_url") or info.get("original_url"))
     if platform is None or media_id is None or canonical_url is None:
         raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
+    soundcloud = source_route is not None and source_route.platform == "soundcloud"
+    if soundcloud and platform == "soundcloud":
+        # A SoundCloud track is identified by its path (009 R5); yt-dlp's numeric id never is.
+        media_id = source_route.media_id
     if source_route is not None and (platform != source_route.platform or media_id != source_route.media_id):
         raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
-    music = source_route is not None and source_route.platform == "youtube" and source_route.route_kind == "audio"
+    music = source_route is not None and source_route.platform in {"youtube", "soundcloud"} and source_route.route_kind == "audio"
     if music:
         canonical_url = source_route.canonical_url
     duration = _positive_number(info.get("duration"))
@@ -215,7 +273,7 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         title_or_caption=_text(info.get("title") or info.get("description")),
         creator=_text(info.get("uploader") or info.get("channel") or info.get("creator")),
         duration_seconds=float(duration) if duration is not None else None,
-        thumbnail_url=_text(info.get("thumbnail")),
+        thumbnail_url=_soundcloud_cover(info) if soundcloud else _text(info.get("thumbnail")),
         media_kind=MediaKind.AUDIO if music else MediaKind.VIDEO,
     )
 
@@ -230,10 +288,12 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         item
         for item in formats_value
         if isinstance(item, Mapping)
-        and item.get("protocol") in ALLOWED_PROTOCOLS
+        and _allowed_protocol(item, soundcloud=soundcloud)
         and _text(item.get("format_id"))
         and _text(item.get("url"))
     ]
+    if soundcloud:
+        candidates = _soundcloud_candidates(candidates)
     # Auto-dubbed videos repeat every audio stream per language; yt-dlp ranks the original track
     # highest by language_preference. Keeping only that track picks the original language and
     # stops video x audio pairing from multiplying past the worker protocol's result limit.
@@ -270,9 +330,13 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
             audio_only.append(item)
         media_type = "video" if has_video else "audio"
         extension = str(item.get("ext") or "").lower()
-        if extension not in {"mp4", "webm", "m4a", "opus"}:
+        if extension not in (SOUNDCLOUD_EXTENSIONS if soundcloud else AUDIO_EXTENSIONS):
             continue
         size, size_kind = _size(item)
+        hls = item.get("protocol") == "m3u8_native"
+        if hls and size is not None and size_kind is SizeKind.ESTIMATED:
+            # Per-piece boxes make the joined file about 1% larger than the bitrate estimate.
+            size = math.ceil(size * HLS_SIZE_MARGIN)
         availability, reason = _availability(size, size_kind, max_file_bytes)
         options.append(
             FormatOption(
@@ -294,6 +358,7 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
                     "vcodec": video_codec,
                     "acodec": audio_codec,
                     "range_bytes": _range_bytes(item),
+                    **({"protocol": "hls"} if hls else {}),
                 },
                 availability=availability,
                 unavailable_reason=reason,
@@ -479,6 +544,8 @@ def _validate_native_signature(path: Path, extension: str) -> None:
         "m4a": len(prefix) >= 8 and prefix[4:8] == b"ftyp",
         "webm": prefix.startswith(b"\x1aE\xdf\xa3"),
         "opus": prefix.startswith(b"OggS"),
+        # An ID3v2 tag, or an MPEG audio frame sync: 11 set bits (009 R7).
+        "mp3": prefix.startswith(b"ID3") or (len(prefix) >= 2 and prefix[0] == 0xFF and prefix[1] & 0xE0 == 0xE0),
     }.get(extension, False)
     if not valid:
         raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="download")
@@ -488,10 +555,13 @@ def _validate_selected_streams(path: Path, option: FormatOption) -> tuple[int | 
     """Check the file against the option; return its measured width, height, and duration."""
     try:
         probe = subprocess.run(["ffprobe", "-v", "error", "-protocol_whitelist", "file",
-            "-show_entries", "stream=codec_type,codec_name,width,height:stream_tags=rotate:stream_side_data=rotation:format=duration", "-of", "json", str(path)],
+            "-show_entries", "stream=codec_type,codec_name,width,height:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation:format=duration", "-of", "json", str(path)],
             check=True, capture_output=True, text=True, timeout=10)
         report = json.loads(probe.stdout)
         streams = report["streams"]
+        if option.media_type == "audio":
+            # An audio file's embedded cover (an MP3 ID3 picture) is a still, not a video stream.
+            streams = [s for s in streams if not (s.get("disposition") or {}).get("attached_pic")]
         video = [s for s in streams if s.get("codec_type") == "video"]
         audio = [s for s in streams if s.get("codec_type") == "audio"]
         expected_video = option.media_type == "video"
@@ -554,7 +624,7 @@ class YtDlpAdapter:
         rate_control: RateController,
     ) -> InspectResult:
         route = recognize_source_url(request.source_url)
-        if route.platform not in {"youtube", "linkedin", "instagram"}:
+        if route.platform not in {"youtube", "linkedin", "instagram", "soundcloud"}:
             raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="inspection")
         rate_control.acquire(route.platform, "metadata", deadline=request.deadline)
         try:
@@ -579,6 +649,33 @@ class YtDlpAdapter:
         if result.metadata.platform != route.platform or result.metadata.media_id != route.media_id:
             raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
         return result
+
+    @staticmethod
+    def _download_hls(request: DownloadInput, reference: Mapping[str, Any], destination: Path, *, transport: GuardedTransport) -> int:
+        """Join the source's own HLS pieces, in playlist order, into one file (009 contract)."""
+        from openmedia.sources.hls import parse_media_playlist
+
+        playlist_url = str(reference["url"])
+        headers = reference.get("headers")
+        response = transport.fetch_metadata(playlist_url, headers=headers, deadline=request.deadline)
+        if not 200 <= response.status < 300:
+            # Classified from the status alone, exactly as a media download (network._download_piece).
+            category = ErrorCategory.RATE_LIMITED if response.status == 429 else ErrorCategory.UNAVAILABLE
+            detail = EXPIRED_URL if response.status in {403, 410} else None
+            raise SourceAdapterError(category, stage="download", detail=detail)
+        try:
+            text = response.body.decode("utf-8")
+        except UnicodeDecodeError:
+            raise SourceAdapterError(ErrorCategory.FORMAT_UNAVAILABLE, stage="download") from None
+        playlist = parse_media_playlist(text, response.url or playlist_url)
+        return transport.download_pieces(
+            playlist.urls,
+            destination,
+            output_limit=request.output_limit,
+            workspace_limit=request.workspace_limit,
+            headers=headers,
+            deadline=request.deadline,
+        )
 
     def download(
         self,
@@ -632,6 +729,8 @@ class YtDlpAdapter:
                         component.unlink()
                     except FileNotFoundError:
                         pass
+        elif reference.get("protocol") == "hls":
+            actual = self._download_hls(request, reference, destination, transport=transport)
         else:
             try:
                 actual = transport.download(

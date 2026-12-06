@@ -61,7 +61,7 @@ implement. Network stays disabled in controlled tests.
 **Independent test**: a full track link gives exactly one `send_audio` call carrying the
 joined native bytes and metadata.
 
-- [ ] T006 [P] [US1] Write a playlist parser `parse_hls_media_playlist(text, base_url)` in
+- [X] T006 [P] [US1] Write a playlist parser `parse_hls_media_playlist(text, base_url)` in
   `src/openmedia/sources/ytdlp.py`, following the data-model "HlsMediaPlaylist" rules. Tests
   in `tests/unit/test_hls_playlist.py`:
   - a valid fMP4 playlist and an MP3 playlist with no map;
@@ -69,7 +69,7 @@ joined native bytes and metadata.
   - refusals: missing `#EXTM3U` or `#EXT-X-ENDLIST`, a master playlist, `EXT-X-KEY`
     (`METHOD=NONE` is allowed), a discontinuity, a byte range, two maps, a map after the
     first segment, an http URI, an over-long URI, zero segments, more than 2,000 segments.
-- [ ] T007 [US1] Add SoundCloud normalization in `src/openmedia/sources/ytdlp.py`, per
+- [X] T007 [US1] Add SoundCloud normalization in `src/openmedia/sources/ytdlp.py`, per
   contracts/soundcloud-source "Normalization":
   - `allowed_extractors` gains `Soundcloud`, and the platform map gains it;
   - the route identity and canonical URL are kept;
@@ -85,7 +85,7 @@ joined native bytes and metadata.
   The adapter's platform guard accepts `soundcloud`. Tests in `tests/contract/test_ytdlp.py`
   use the T002 fixtures, plus regressions that YouTube, LinkedIn and Instagram option sets are
   identical to before (their HLS formats stay excluded, and `mp3` is not accepted for them).
-- [ ] T008 [US1] Add the segmented download path in `YtDlpAdapter.download`
+- [X] T008 [US1] Add the segmented download path in `YtDlpAdapter.download`
   (`src/openmedia/sources/ytdlp.py`):
   - fetch the playlist, mapping `403`/`410` to `expired_url`, `429` to `rate_limited` and
     anything else to `unavailable`;
@@ -100,7 +100,7 @@ joined native bytes and metadata.
     download restarts from piece one;
   - an encrypted playlist is refused;
   - a progressive MP3 uses the single-file path.
-- [ ] T009 [US1] Add the `send_audio` branch in `src/openmedia/delivery.py`, per
+- [X] T009 [US1] Add the `send_audio` branch in `src/openmedia/delivery.py`, per
   contracts/audio-delivery: title, performer, duration, and an optional thumbnail through a
   pure-Python JPEG cover check `cover_thumbnail(path, owned_directory)`. Tests in
   `tests/contract/test_delivery_errors.py` and `tests/unit/test_cover_thumbnail.py`:
@@ -109,11 +109,11 @@ joined native bytes and metadata.
   - missing title or uploader is omitted;
   - an oversized, PNG, 500 px or truncated cover gives no thumbnail;
   - a timeout still gives `unknown`.
-- [ ] T010 [US1] Add an integration test in `tests/integration/test_soundcloud_flow.py`: a
+- [X] T010 [US1] Add an integration test in `tests/integration/test_soundcloud_flow.py`: a
   SoundCloud link through the workflow with fakes gives `Checking link…`, the card with
   `Audio only — downloading…`, no buttons, and one audio delivery. A preview-only fixture gives
   the `preview_only` card text and no delivery.
-- [ ] T011 [US1] Add the `preview_only` refusal text to `_guidance` in `src/openmedia/bot.py`,
+- [X] T011 [US1] Add the `preview_only` refusal text to `_guidance` in `src/openmedia/bot.py`,
   with its stage outcome. Tests in `tests/contract/test_bot_errors.py`.
 
 **Checkpoint**: full SoundCloud links deliver playable audio; preview-only tracks are refused.

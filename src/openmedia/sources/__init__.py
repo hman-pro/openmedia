@@ -516,7 +516,7 @@ class SourceAdapter(Protocol):
 
 
 class SourceRouter:
-    """Route only the five planned platform/media combinations."""
+    """Route only the planned platform/media combinations (001 five, plus 009 SoundCloud audio)."""
 
     def __init__(self, *, ytdlp: SourceAdapter | None = None, instagram: SourceAdapter | None = None, linkedin: SourceAdapter | None = None) -> None:
         if ytdlp is None:
@@ -558,7 +558,7 @@ class SourceRouter:
             # A resolved route cannot be `short_link` again: resolve_short_link only returns an
             # address on linkedin.com or www.linkedin.com, so this recursion is one level deep.
             return self._inspect(replace(request, source_url=resolved), transport=transport, rate_control=rate_control)
-        if route.platform == "youtube" or route.route_kind == "video":
+        if route.platform in {"youtube", "soundcloud"} or route.route_kind == "video":
             return self.adapters["yt_dlp"].inspect(request, transport=transport, rate_control=rate_control)
         if route.platform == "instagram":
             try:

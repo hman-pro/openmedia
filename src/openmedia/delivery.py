@@ -1,8 +1,11 @@
-"""Native-byte Telegram delivery (inline video or document) with explicit uncertainty semantics."""
+"""Native-byte Telegram delivery (inline video, playable audio, or document) with explicit uncertainty semantics."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
+import stat
 import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
@@ -15,6 +18,58 @@ from openmedia.media_titles import DeliveryLabels, derive_media_titles
 from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaType
 from openmedia.network import FileBoundaryError, ResponseTooLarge, validate_owned_file
 from openmedia.sources import DownloadResult
+
+
+# Telegram's audio-thumbnail limits (Bot API sendAudio "thumbnail"): JPEG, under 200 kB, at
+# most 320 px on each side. A cover outside them is dropped, never re-encoded (009 R8).
+COVER_MAX_BYTES = 200_000
+COVER_MAX_SIDE = 320
+COVER_NAME = "thumbnail.jpg"
+# Start-of-frame markers carry the dimensions; C4 (DHT), C8 (JPG) and CC (DAC) share the range.
+_SOF_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int] | None:
+    """Return (width, height) from the first start-of-frame marker, or None if malformed."""
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    index = 2
+    while index + 4 <= len(data):
+        if data[index] != 0xFF:
+            return None
+        marker = data[index + 1]
+        if marker == 0xFF:  # fill byte
+            index += 1
+            continue
+        if marker in {0xD8, 0xD9} or 0xD0 <= marker <= 0xD7:
+            return None
+        length = int.from_bytes(data[index + 2:index + 4], "big")
+        if length < 2 or index + 2 + length > len(data):
+            return None
+        if marker in _SOF_MARKERS:
+            if length < 7:
+                return None
+            height = int.from_bytes(data[index + 5:index + 7], "big")
+            width = int.from_bytes(data[index + 7:index + 9], "big")
+            return width, height
+        index += 2 + length
+    return None
+
+
+def cover_thumbnail(owned_directory: Path) -> Path | None:
+    """The request's inspect thumbnail when it already meets Telegram's audio-cover limits."""
+    path = owned_directory / COVER_NAME
+    try:
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > COVER_MAX_BYTES:
+            return None
+        data = path.read_bytes()
+    except OSError:
+        return None
+    size = _jpeg_size(data) if len(data) <= COVER_MAX_BYTES and data.startswith(b"\xff\xd8\xff") else None
+    if size is None or not all(1 <= side <= COVER_MAX_SIDE for side in size):
+        return None
+    return path
 
 
 def _failure(status: str, category: str, next_step: str) -> DeliveryResult:
@@ -38,7 +93,10 @@ async def _send(
     duration_seconds: float | None,
     timeout: float,
 ) -> Any:
-    """``video``/``silent`` play inline via ``sendVideo``; audio and pictures stay documents."""
+    """``video``/``silent`` play inline via ``sendVideo``; SoundCloud audio plays via ``sendAudio``.
+
+    Every other audio file (YouTube Music) and every picture stays a document.
+    """
     common = {
         "chat_id": request.chat_id,
         "caption": labels.caption,
@@ -63,6 +121,29 @@ async def _send(
         if duration_seconds is not None and duration_seconds >= 0:
             hints["duration"] = int(round(duration_seconds))
         return await bot.send_video(video=file, supports_streaming=True, **hints, **common)
+    metadata = request.metadata
+    if selected.media_type == MediaType.AUDIO and metadata is not None and metadata.platform == "soundcloud":
+        # Metadata hints only; the uploaded bytes are the joined native pieces, unchanged (009 R8).
+        audio_hints: dict[str, Any] = {}
+        if metadata.title_or_caption:
+            audio_hints["title"] = metadata.title_or_caption
+        if metadata.creator:
+            audio_hints["performer"] = metadata.creator
+        measured = downloaded.duration_seconds if downloaded.duration_seconds is not None else duration_seconds
+        if measured is not None and measured >= 0:
+            audio_hints["duration"] = int(round(measured))
+        directory = request.work_directory
+        cover = cover_thumbnail(directory) if directory is not None else None
+        thumbnail = None
+        if cover is not None:
+            try:
+                thumbnail = open(cover, "rb")
+            except OSError:
+                thumbnail = None  # a missing cover never blocks delivery (FR-006)
+        with thumbnail if thumbnail is not None else contextlib.nullcontext():
+            if thumbnail is not None:
+                audio_hints["thumbnail"] = thumbnail
+            return await bot.send_audio(audio=file, **audio_hints, **common)
     # Pictures too: never `sendPhoto`, that recompresses (contracts/telegram-bot.md).
     return await bot.send_document(document=file, **common)
 
