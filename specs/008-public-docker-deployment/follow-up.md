@@ -1,4 +1,4 @@
-# Resume feature 008 — updated 2026-12-05
+# Resume feature 008 — updated 2026-12-06
 
 Do not cancel running workflows. Check their actual status before acting on one.
 Never move or delete tags, overwrite a published image version, replace immutable
@@ -101,6 +101,13 @@ step below; this file is only the resume point.
    manifest is `~/.config/openmedia/live-sources.json` (e2e-only cases under `e2e_cases`).
    Start `scripts/dev.sh` before the suite: its exact `uv sync` removes the e2e group,
    and `uv run --group e2e` adds it back.
+9. Open, product: transient login-only refusals. A public link was twice refused with
+   "can't be opened without logging in" and delivered on retry minutes later: LinkedIn on
+   Ubuntu 26.04 and Instagram video on 24.04 amd64 (2026-12-05). This may be the cause of
+   the 2026-10-10 LinkedIn report closed in `specs/release-backlog.md`. Before choosing a fix
+   (one bounded retry, or wording that suggests trying again), capture one occurrence with
+   `OPENMEDIA_DIAGNOSTIC_LOG=1` to get the upstream status and the stage. Task boxes for
+   001/005/006 were reconciled against the 008 evidence on 2026-12-06; no box is open.
 
 ## Release state
 

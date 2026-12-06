@@ -508,3 +508,11 @@ this feature's task boxes.
 |---|---|---|
 | I006-CONTAINER | T019 | **pass** (S0): locked image from the release pipeline, version label, licence notices, configured startup and live health |
 | I006-TITLES | quickstart manual check | **pass with a Telegram limitation** (S3): captions follow FR-004 (long, Persian, `/` and emoji titles); the bot sends FR-005 filenames and forwarding keeps them. The hosted Bot API rewrites stems over 60 characters and replaces emoji with spaces; recorded as a Telegram limitation by operator decision, with SC-002 amended in [spec.md](spec.md). The missing-title fallback was not reached live |
+
+## Task reconciliation — 2026-12-06
+
+The note above left the task boxes unchanged. T019 now closes on I006-CONTAINER (T066 S0,
+2026-11-27): a locked image built by the release pipeline, with its version label and
+licence notices, configured startup and live health. The same image line has since
+passed on all four supported hosts (008 validation, 2026-12-05). No test was rerun for
+this entry. I006-TITLES keeps its recorded Telegram limitation.

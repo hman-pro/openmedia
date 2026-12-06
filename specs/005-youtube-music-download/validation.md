@@ -349,3 +349,17 @@ this feature's task boxes.
 | I005-LIVE | T032/T036 | **pass** (S0 + S4): plain, context and offset links resolve to the same track and native format; collection refusal; ordinary YouTube unchanged |
 | I005-TELEGRAM | T033/T037 | **pass** (S4): one automatic `.m4a` document with no picker; card progress and completion; plain, context and offset links delivered byte-identical files equal to native format 140 fetched by the deployed image |
 | I005-CONTAINER | T034/T038 | **pass** (S0): configured restricted startup with runtime file credentials and live health |
+
+## Task reconciliation — 2026-12-06
+
+The note above left the task boxes unchanged. T032–T034 and T036–T038 now close on that
+recorded evidence; no test was rerun for this entry.
+
+| Tasks | Gate | Closing evidence |
+|---|---|---|
+| T032, T036 | I005-LIVE | T066 S0 + S4, 2026-11-27: plain, context and offset links resolve to the same track and native format through the deployed image; collection refusal; ordinary YouTube unchanged |
+| T033, T037 | I005-TELEGRAM | T066 S4: one automatic `.m4a` document with no picker, card progress and completion, byte-identical to native format 140. Repeated in every later e2e run, including production with preview.9 |
+| T034, T038 | I005-CONTAINER | T066 S0: released preview.7 container, restricted startup with runtime file credentials and live health; repeated on all four supported hosts by 2026-12-05 |
+
+The earlier "remain open" and "release readiness remains unclaimed" lines above are
+dated records and are superseded by this entry.

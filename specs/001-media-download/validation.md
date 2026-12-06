@@ -709,3 +709,30 @@ this feature's task boxes.
 
 The 2026-09-21 container hold no longer applies: this evidence was taken from the released
 container, not a local run.
+
+## Task reconciliation — 2026-12-06
+
+The note above left the task boxes unchanged. They now close on the recorded feature 008
+evidence; no test was rerun for this entry. Since that note was written, I001-SOURCES
+moved from fail to pass: preview.8 fixed the `vp09` codec family, and preview.9 loads
+Instagram image posts through yt-dlp's logged-out route, falling back to Instaloader. Both
+are in [008 validation](../008-public-docker-deployment/validation.md), sections
+"Preview.9 candidate" and "Preview.9 release, production update and production e2e".
+
+| Tasks | Gate | Closing evidence |
+|---|---|---|
+| T026, T074 | I001-SOURCES | Per-case live matrix 9 of 9 on the preview.9 code (YouTube video, LinkedIn video, picture, short link and hyphen code, Instagram video and picture, and two YouTube Music cases); the deployed preview.9 bot delivered all five categories on the deployment network, 2026-11-29/30. The Instagram picture: 561,677 bytes, uncropped original |
+| T053, T075 | I001-RUNTIME | Released preview.7 container on Ubuntu 26.04 amd64: constrained read-only runtime, real polling with fresh health, active-work shutdown and no child processes left (T066 S0; T064 run 2). Repeated on Ubuntu 24.04 amd64/arm64 and 26.04 arm64 host acceptance, 2026-12-05 |
+| T054, T076 | I001-TELEGRAM | Two accounts, originating-chat delivery, double and stale taps, received bytes equal to native output (T066 S1–S4); the Instagram picture, the one category T066 lacked, delivered on production with preview.9 |
+| T055, T080 | I001-TIMING | 24 inspections (acknowledgment ≤ 2 s 23 of 24, card ≤ 30 s 22 of 22) and 20 deliveries ≤ 20 MB (20 of 20 within 120 s) from the deployment network, no exclusions (T066 S2) |
+| T097 | I001-SOURCES | (a)–(e) as recorded under T097 above; (f): carousel rejected as `unsupported_collection` (2026-09-22), the reel result from (d) recorded (cause fixed by T098), and a `GraphImage` post inspected and downloaded through the image route (preview.9) |
+
+Limitations carried forward, not failures:
+
+- Account B acting on account A's card has no client path (forwarding strips the buttons),
+  and a forged callback can't be sent from a real client. Both are covered only by
+  controlled tests.
+- Sources change without notice. These results record the 2026-11-27 to 2026-12-05
+  outcomes, not future availability. A transient "can't be opened without logging in"
+  refusal of a public link was seen twice during host acceptance; both links delivered on
+  retry (008 validation, 2026-12-05 sections).
