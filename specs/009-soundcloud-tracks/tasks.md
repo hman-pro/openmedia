@@ -123,7 +123,7 @@ joined native bytes and metadata.
 **Independent test**: an `on.soundcloud.com` link behaves exactly like the track's full
 address.
 
-- [ ] T012 [US2] Generalize the short-link resolver into `resolve_short_link(url, *, platform,
+- [X] T012 [US2] Generalize the short-link resolver into `resolve_short_link(url, *, platform,
   …)` in `src/openmedia/sources/__init__.py`, with per-platform rules for LinkedIn and
   SoundCloud. `linkedin.resolve_short_link` becomes a wrapper with identical behaviour. A
   SoundCloud destination that is a collection raises `unsupported_collection`. `SourceRouter`
@@ -137,10 +137,10 @@ address.
   - a SoundCloud non-track gives `not_a_track`;
   - a set gives `unsupported_collection`;
   - all existing LinkedIn resolver tests pass unchanged.
-- [ ] T013 [US2] Generalize `_bind_identity` in `src/openmedia/coordinator.py` for SoundCloud
+- [X] T013 [US2] Generalize `_bind_identity` in `src/openmedia/coordinator.py` for SoundCloud
   short links (a resolved `soundcloud` route of kind `audio`), and pass the request's platform
   to `failure_next_step`. Tests in `tests/unit/test_coordinator.py`.
-- [ ] T014 [US2] Add SoundCloud short-link texts to `src/openmedia/bot.py` (`failure_next_step`
+- [X] T014 [US2] Add SoundCloud short-link texts to `src/openmedia/bot.py` (`failure_next_step`
   and `_guidance` gain an optional `platform`). LinkedIn's texts stay byte-identical. Tests in
   `tests/contract/test_bot_errors.py`.
 

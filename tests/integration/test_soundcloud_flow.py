@@ -122,3 +122,43 @@ async def test_a_preview_only_track_is_refused_with_its_own_text_and_no_file(tmp
     assert result.next_step == ("SoundCloud only offers a preview of this track without logging in. "
         "Send another public track link.")
     assert seen.audio == [] and seen.documents == [] and seen.cards == []
+
+
+async def test_a_short_link_is_delivered_exactly_like_its_track(tmp_path, monkeypatch):
+    source = tmp_path / "source"; source.mkdir()
+    work = tmp_path / "work"; work.mkdir()
+    playlist, pieces = build_hls(source)
+    info = fixture("soundcloud-hls-aac.json")
+    workflow, seen = workflow_for(work, info, pieces=pieces, playlist=playlist)
+
+    async def resolving_inspect(request):
+        # The inspect worker resolves the short link, then normalizes the track it names.
+        assert request.source_url == "https://on.soundcloud.com/AbCd1234"
+        track = recognize_source_url("https://soundcloud.com/example-artist/example-track")
+        return normalize_info(info, max_file_bytes=LIMIT, source_route=track)
+
+    workflow._inspect = resolving_inspect
+    request = await workflow.submit(user_id=7, chat_id=77, text="https://on.soundcloud.com/AbCd1234", chat_type="private")
+    assert request.state is RequestState.COMPLETED
+    assert (request.source_url, request.media_id) == (
+        "https://soundcloud.com/example-artist/example-track", "example-artist/example-track")
+    assert len(seen.audio) == 1 and seen.audio[0][0] == b"".join(piece for _, piece in pieces)
+
+
+@pytest.mark.parametrize(("detail", "category", "text"), [
+    ("not_found", ErrorCategory.SHORT_LINK_UNRESOLVED,
+     "That SoundCloud link could not be opened. Send the track's full soundcloud.com address."),
+    ("not_a_track", ErrorCategory.SHORT_LINK_NOT_POST,
+     "That SoundCloud link does not lead to a supported track. Send a public SoundCloud track link."),
+])
+async def test_a_bad_short_link_gets_soundcloud_guidance(tmp_path, detail, category, text):
+    workflow, seen = workflow_for(tmp_path, {})
+
+    async def failing_inspect(request):
+        raise SourceAdapterError(category, stage="inspection", detail=detail)
+
+    workflow._inspect = failing_inspect
+    with pytest.raises(SourceAdapterError):
+        await workflow.submit(user_id=7, chat_id=77, text="https://on.soundcloud.com/AbCd1234", chat_type="private")
+    [(_, result)] = seen.failures
+    assert result.next_step == text

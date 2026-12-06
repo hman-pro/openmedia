@@ -612,23 +612,28 @@ StatusCallable = Callable[[DownloadRequest, str], Awaitable[Any]]
 CleanupCallable = Callable[[DownloadRequest], Awaitable[Any]]
 
 
+# The route kinds a resolved short link may name, per platform (004; 009 research R4).
+_SHORT_LINK_ITEM_KINDS = {"linkedin": frozenset({"post", "embed"}), "soundcloud": frozenset({"audio"})}
+
+
 def _bind_identity(request: DownloadRequest, result: InspectResult) -> bool:
     """Check that inspection describes the requested media, rebinding a resolved short link.
 
-    A LinkedIn short link names no post until the worker resolves it, so its request adopts the
-    post identity that inspection returns. Every other request keeps a strict equality check.
-    Returns whether the request was rebound.
+    A LinkedIn or SoundCloud short link names no item until the worker resolves it, so its
+    request adopts the identity that inspection returns. Every other request keeps a strict
+    equality check. Returns whether the request was rebound.
     """
     from openmedia.sources import SourceAdapterError, recognize_source_url
 
-    if recognize_source_url(request.source_url).route_kind == "short_link":
+    short = recognize_source_url(request.source_url)
+    if short.route_kind == "short_link":
         try:
             route = recognize_source_url(result.metadata.canonical_url)
         except SourceAdapterError as exc:
             raise WorkflowError("inspection returned a different media identity") from exc
         if (
-            route.platform != "linkedin"
-            or route.route_kind not in {"post", "embed"}
+            route.platform != short.platform
+            or route.route_kind not in _SHORT_LINK_ITEM_KINDS.get(short.platform, frozenset())
             or route.media_id != result.metadata.media_id
         ):
             raise WorkflowError("inspection returned a different media identity")
@@ -861,7 +866,7 @@ class MediaWorkflow:
         unknown = stage == "sending" and isinstance(exc, (TimeoutError, asyncio.CancelledError))
         result = DeliveryResult(status="unknown" if unknown else "failed", error_category=category,
             failed_stage=stage, next_step=("Check this chat before submitting the link again." if unknown
-                else failure_next_step(category, stage=stage)))
+                else failure_next_step(category, stage=stage, platform=request.platform)))
         self._record_failure(request, exc, stage, result)
         await self.registry.finalize(request.request_id, state=RequestState.FAILED, delivery_result=result)
         if not isinstance(exc, asyncio.CancelledError):

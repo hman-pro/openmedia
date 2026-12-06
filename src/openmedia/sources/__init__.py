@@ -547,16 +547,17 @@ class SourceRouter:
     def _inspect(self, request: InspectInput, *, transport: GuardedTransport, rate_control: RateController) -> InspectResult:
         route = recognize_source_url(request.source_url)
         if route.route_kind == "short_link":
-            from openmedia.sources.linkedin import resolve_short_link
+            from openmedia.sources.shortlinks import resolve_short_link
 
             resolved = resolve_short_link(
                 request.source_url,
+                platform=route.platform,
                 transport=transport,
                 rate_control=rate_control,
                 deadline=request.deadline,
             )
             # A resolved route cannot be `short_link` again: resolve_short_link only returns an
-            # address on linkedin.com or www.linkedin.com, so this recursion is one level deep.
+            # address on the platform's own item hosts, so this recursion is one level deep.
             return self._inspect(replace(request, source_url=resolved), transport=transport, rate_control=rate_control)
         if route.platform in {"youtube", "soundcloud"} or route.route_kind == "video":
             return self.adapters["yt_dlp"].inspect(request, transport=transport, rate_control=rate_control)

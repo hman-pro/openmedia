@@ -369,3 +369,21 @@ async def test_music_failure_finishes_existing_status_surface(tmp_path, stage, c
     assert "Check this chat before sending the link again." in text if unknown else result.next_step in text
     if stage != "checking":
         assert text.startswith("Track\n0:42\n")
+
+
+# --- Feature 009: platform-aware short-link text and preview refusal ----------------------
+
+
+def test_soundcloud_short_link_and_preview_texts_and_linkedin_unchanged() -> None:
+    from openmedia.bot import failure_next_step
+    assert failure_next_step("short_link_unresolved", stage="checking", platform="soundcloud") == (
+        "That SoundCloud link could not be opened. Send the track's full soundcloud.com address.")
+    assert failure_next_step("short_link_not_post", stage="checking", platform="soundcloud") == (
+        "That SoundCloud link does not lead to a supported track. Send a public SoundCloud track link.")
+    for platform in ("linkedin", None):
+        assert failure_next_step("short_link_unresolved", stage="checking", platform=platform) == (
+            "That LinkedIn link could not be opened. Send the post's full linkedin.com address.")
+        assert failure_next_step("short_link_not_post", stage="checking", platform=platform) == (
+            "That LinkedIn link does not lead to a supported post. Send a public LinkedIn post link.")
+    assert failure_message("preview_only", stage="checking") == (
+        "SoundCloud only offers a preview of this track without logging in. Send another public track link.")

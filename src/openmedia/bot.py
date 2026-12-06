@@ -87,20 +87,23 @@ def stage_outcome(category: ErrorCategory | str) -> str:
         return "failed"
 
 
-def failure_message(category: ErrorCategory | str, *, stage: str) -> str:
+def failure_message(category: ErrorCategory | str, *, stage: str, platform: str | None = None) -> str:
     """A complete reply: the category's own guidance, or the stage sentence plus the retry step."""
     error = ErrorCategory(category)
-    return _guidance(error, stage) or f"The {stage} stage {stage_outcome(error)}. {RETRY_STEP}"
+    return _guidance(error, stage, platform) or f"The {stage} stage {stage_outcome(error)}. {RETRY_STEP}"
 
 
-def failure_next_step(category: ErrorCategory | str, *, stage: str) -> str:
+def failure_next_step(category: ErrorCategory | str, *, stage: str, platform: str | None = None) -> str:
     """The next step for a status surface that already states how the stage ended."""
     error = ErrorCategory(category)
-    return _guidance(error, stage) or RETRY_STEP
+    return _guidance(error, stage, platform) or RETRY_STEP
 
 
-def _guidance(error: ErrorCategory, stage: str) -> str | None:
-    """Category-specific guidance; None for categories that only say which stage ended how."""
+def _guidance(error: ErrorCategory, stage: str, platform: str | None = None) -> str | None:
+    """Category-specific guidance; None for categories that only say which stage ended how.
+
+    Only the short-link texts depend on ``platform``; LinkedIn's wording is the default.
+    """
     if error is ErrorCategory.UNSUPPORTED_URL:
         return "Send one supported public media link."
     if error is ErrorCategory.MUSIC_COLLECTION:
@@ -143,8 +146,12 @@ def _guidance(error: ErrorCategory, stage: str) -> str | None:
     if error is ErrorCategory.INVALID_SOURCE_RESPONSE:
         return "The source returned an unsupported response. Submit the link again later."
     if error is ErrorCategory.SHORT_LINK_UNRESOLVED:
+        if platform == "soundcloud":
+            return "That SoundCloud link could not be opened. Send the track's full soundcloud.com address."
         return "That LinkedIn link could not be opened. Send the post's full linkedin.com address."
     if error is ErrorCategory.SHORT_LINK_NOT_POST:
+        if platform == "soundcloud":
+            return "That SoundCloud link does not lead to a supported track. Send a public SoundCloud track link."
         return "That LinkedIn link does not lead to a supported post. Send a public LinkedIn post link."
     return None
 
