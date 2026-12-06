@@ -181,7 +181,7 @@ their refusal and no file.
   against the dev bot. Record the results in `specs/009-soundcloud-tracks/validation.md`,
   including the received audio type, bytes compared with the native joined pieces, and the
   iPhone check.
-- [ ] T020 Code review: a fresh reviewer reads the diff. Fix the findings, re-run the suites,
+- [X] T020 Code review: a fresh reviewer reads the diff. Fix the findings, re-run the suites,
   push, open the PR and watch CI.
 
 ## Dependencies
