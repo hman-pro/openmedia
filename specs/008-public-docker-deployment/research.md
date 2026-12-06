@@ -643,6 +643,49 @@ earlier reviewed version, under the same rules as the SRT update above: no wildc
 no bypass of authenticated source collection, and a complete gated workflow on a new
 immutable tag pair.
 
+### Reviewed libtiff transitive security update — 2026-12-06
+
+The `sources` job of the checked release workflow failed on `main` for `8c4adc1` and
+`e1632bd` (runs 47551328231 and 47666335417) at policy resolution: Debian `libtiff6`
+`4.5.0-6+deb12u5` was installed on linux/amd64 and linux/arm64, while the policy reviewed
+only `4.5.0-6+deb12u4`. It arrives through APT dependency resolution for the pinned `ffmpeg`;
+no explicit Python/uv/Deno/FFmpeg or application pin changed. Resolving the CI job's own
+inventories (from its `source-diagnostics` artifact) against the policy showed it as the
+sole unresolved entry on each architecture.
+
+Reviewed [DLA-4964-1](https://lists.debian.org/debian-lts-announce/2026/12/msg00006.html)
+(Debian LTS, 2026-12-04), which fixes CVE-2024-13978 (NULL dereference on invalid tile
+dimensions in `tiff2pdf`), CVE-2026-12912 (heap overflow in PixarLog ABGR decoding),
+CVE-2026-18495 (heap overflow from truncated BigTIFF StripByteCounts in `tiff2pdf`) and
+CVE-2026-52490 (integer overflow in `tiffcrop -S`) in bookworm at exactly this version.
+Downloaded the `.dsc` and Debian archives of both revisions over HTTPS from
+`deb.debian.org/debian-security`:
+
+| File | SHA256 |
+|---|---|
+| `tiff_4.5.0-6+deb12u5.dsc` | `b51c0da55295ac77ff4200d52862200f82bbc24456649534ec14412198801920` |
+| `tiff_4.5.0-6+deb12u5.debian.tar.xz` | `b67bc210c9eb001332c891f89468a6a9c0e89a62f7b2bf3b548ad8d1149884d0` |
+| `tiff_4.5.0-6+deb12u4.debian.tar.xz` (previous) | `4ee50a8cdf74a184d94e65a04f3c9de466cb0b74ef5393fb5ca65666fccb864b` |
+
+The Debian archive hash matches the signed `.dsc`, which names the unchanged upstream
+`tiff_4.5.0.orig.tar.bz2` (SHA256
+`638f43d7dea33948d5dee7f39572fc0194d9cc3c74195de9dd26a4388a1f880a`). Comparing the
+previous and current Debian packaging found a changelog entry, seven lines added to
+`patches/series`, a new `debian/salsa-ci.yml` (Debian CI configuration, not used by the
+build) and seven new patches, each an upstream libtiff commit backported: four for
+CVE-2026-12912 touching only `libtiff/tif_pixarlog.c`, CVE-2024-13978 and CVE-2026-18495
+touching only `tools/tiff2pdf.c`, and CVE-2026-52490 touching only `tools/tiffcrop.c`.
+Only the PixarLog patches change the library shipped in `libtiff6`; the tool fixes land in
+`libtiff-tools`, which the image does not install. `debian/copyright` (SHA256
+`d73e31b03a0d7a515851601c19fee5792c7db03a312efacae146ddf9c91f86f1`) and `debian/rules` are
+byte-identical, so license and notice obligations are unchanged.
+
+Add this exact binary/source version to `release/source-policy.json`, retaining the
+earlier reviewed version, under the same rules as above: no wildcards, no bypass of
+authenticated source collection. The collector already resolves `deb-src` from live
+`debian-security`, so no new snapshot is needed. Already-published releases are unaffected;
+the next release needs a complete gated workflow on a new immutable tag pair.
+
 ## End-to-end acceptance client — 2026-11-27 (T068)
 
 **Decision**: Keep the T066 automated client as an opt-in pytest suite (`tests/e2e`,

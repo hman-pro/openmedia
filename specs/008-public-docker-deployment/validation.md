@@ -2807,3 +2807,26 @@ the B2 identity/health lines.
 **Limitations.** A VM, not bare metal; guest reboots, not power cycles. With this run every
 supported host combination (Ubuntu 24.04 and 26.04 LTS, amd64 and arm64) has recorded host
 acceptance.
+
+### libtiff policy review after the `sources` job failure — 2026-12-06
+
+- gate_id / requirement_ids: F008-RELEASE-POLICY, F008-SOURCES (controlled, between
+  releases); FR-002, FR-004; SC-002.
+- class: Controlled. gate_scope: keeping `main` releasable. result / failure_class: **CI
+  `sources` failure resolved by one reviewed policy addition / external (Debian security
+  revision)**. No release is affected; preview.9's published sources are unchanged.
+- trigger: the checked release workflow on `main` for `8c4adc1` (run 47551328231) and
+  `e1632bd` (run 47666335417): `controlled`, both `native` jobs and `changes` passed;
+  `sources` failed at policy resolution with "Unreviewed installed component: libtiff6"
+  (`debian:libtiff6@4.5.0-6+deb12u5`, coverage missing).
+
+**Checks.** The job's `source-diagnostics` artifact carried both actual-image inventories.
+Resolving them with `collect_sources.resolve_component` against the policy and `uv.lock`
+left `libtiff6 4.5.0-6+deb12u5` as the sole unresolved entry on each architecture. After
+the packaging review in research.md (DLA-4964-1) and the exact policy addition (retaining
+`+deb12u4`), the same inventories resolve **321 of 321** (linux/amd64) and **317 of 317**
+(linux/arm64).
+
+**Limitations / next action.** This proves policy resolution only; source acquisition,
+notices and packaging are proved when the pushed fix's `sources` job passes. A newer Debian
+revision of any runtime package will fail the job the same way and needs the same review.

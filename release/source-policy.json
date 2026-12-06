@@ -2310,6 +2310,17 @@
       "incorporated_sources": [],
       "kind": "debian",
       "license": "Debian package copyright and common-license texts",
+      "name": "libtiff6",
+      "source_identity": {
+        "name": "tiff",
+        "version": "4.5.0-6+deb12u5"
+      },
+      "version": "4.5.0-6+deb12u5"
+    },
+    {
+      "incorporated_sources": [],
+      "kind": "debian",
+      "license": "Debian package copyright and common-license texts",
       "name": "libtinfo6",
       "source_identity": {
         "name": "ncurses",

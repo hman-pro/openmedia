@@ -271,6 +271,12 @@ The November 25 preview.7 pre-tag check found the same situation for Debian
 CVE-2026-96889) as an `ffmpeg` dependency, with every explicit pin unchanged. Its exact
 binary/source identity is approved the same way, retaining `~deb12u1`; see research.md.
 
+On December 5 the release pipeline's `sources` job found it again for Debian `libtiff6`:
+APT selected the security revision `4.5.0-6+deb12u5` (DLA-4964-1; CVE-2024-13978,
+CVE-2026-12912, CVE-2026-18495, CVE-2026-52490) as a transitive `ffmpeg` dependency on
+both architectures, with every explicit pin unchanged. Its exact binary/source identity is
+approved the same way, retaining `+deb12u4`; see research.md.
+
 ### Phase 7 maintenance acceptance host adjustment (T065)
 
 On November 26 the operator chose to run T065 on the production host already used by
