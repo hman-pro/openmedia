@@ -48,9 +48,9 @@ step below; this file is only the resume point.
    Done 2026-12-05: Ubuntu 24.04 amd64 in a Lima VM under KVM on the production host
    (QEMU user-mode networking, no host firewall change; Lima 2.3.0 in `~/.local`, QEMU from
    APT), driven from the Mac by `chain-remote.sh` and `robot_operator.py` with
-   `OM_VM_HOST=openmedia`; e2e 20 passed (Instagram video on a rerun). Host cleanup still to
-   do on the server: `rm -rf ~/.local/lima-2.3.0 ~/.lima`, `sudo apt purge qemu-system-x86
-   qemu-utils ovmf`, `sudo gpasswd -d homan kvm`. Next: decide on stable promotion.
+   `OM_VM_HOST=openmedia`; e2e 20 passed (Instagram video on a rerun). Server cleanup done
+   2026-12-06 (Lima, QEMU/OVMF and `kvm` group membership removed). Next: decide on stable
+   promotion.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
 3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
    `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
