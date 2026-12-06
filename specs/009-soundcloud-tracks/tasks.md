@@ -152,7 +152,7 @@ SoundCloud-specific guidance.
 **Independent test**: preview-only, too-large, collection and unavailable cases each give
 their refusal and no file.
 
-- [ ] T015 [US3] Add refusal coverage in `tests/integration/test_soundcloud_flow.py`:
+- [X] T015 [US3] Add refusal coverage in `tests/integration/test_soundcloud_flow.py`:
   - a too-large track (both formats over the cap after the margin) gives `too_large` at
     checking;
   - a 160k format over the cap after the margin while 96k fits delivers 96k;
