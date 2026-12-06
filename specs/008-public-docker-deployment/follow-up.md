@@ -14,13 +14,15 @@ step below; this file is only the resume point.
   production host by operator choice.
 - **Production:** preview.9 running and selected on the host since 2026-11-29 20:08 UTC;
   e2e against production passed 20/20 (Instagram picture delivered). I001-SOURCES closed.
-- **Ubuntu 24.04 arm64 and 26.04 arm64** passed installation, update and rollback (every
-  failure/interruption case except the migration-only IR/MRPE), shutdown and maintenance in
-  fresh Lima VMs (2026-12-05, dev bot, robot operator through the e2e test account, VMs
-  deleted afterwards). Runners and logs: `~/openmedia-008-acceptance/lima/` on the Mac.
+- **Ubuntu 24.04 amd64, 24.04 arm64 and 26.04 arm64** passed installation, update and
+  rollback (every failure/interruption case except the migration-only IR/MRPE), shutdown and
+  maintenance in fresh Lima VMs (2026-12-05; arm64 on the Mac, amd64 under KVM on the
+  production host; dev bot, robot operator through the e2e test account, VMs deleted
+  afterwards). Runners and logs: `~/openmedia-008-acceptance/lima/` on the Mac.
 - **T066–T068 done (2026-11-27).** Feature 008 is complete as a preview. T067 reconciled
   `README.md`, `deploy/README.md`, the preview.7 release notes (update paragraph) and the
-  validation register. Stable promotion still needs Ubuntu 24.04 amd64 host acceptance.
+  validation register. Every supported host combination now has recorded host acceptance; no stable gate in the
+  README checklist remains open.
 
 ## Next steps
 
@@ -42,10 +44,13 @@ step below; this file is only the resume point.
    Done 2026-12-05: Ubuntu 26.04 arm64 (full INSTALL/UPDATE/SHUTDOWN/OPERATIONS) and the
    Ubuntu 24.04 arm64 rerun with shutdown and maintenance, both in Lima VMs driven by
    `~/openmedia-008-acceptance/lima/chain.sh` (install → T064 cases → update → T065 A, B1–B3,
-   C) with `robot_operator.py` answering prompts. Open: **Ubuntu 24.04 amd64** only. Options:
-   a KVM VM on the production host (amd64, native speed; dev token only), Lima x86_64
-   emulation on the Mac (slow), or a short-lived cloud VM. The runners need only `limactl`
-   replaced by `ssh` for a non-Lima VM.
+   C) with `robot_operator.py` answering prompts.
+   Done 2026-12-05: Ubuntu 24.04 amd64 in a Lima VM under KVM on the production host
+   (QEMU user-mode networking, no host firewall change; Lima 2.3.0 in `~/.local`, QEMU from
+   APT), driven from the Mac by `chain-remote.sh` and `robot_operator.py` with
+   `OM_VM_HOST=openmedia`; e2e 20 passed (Instagram video on a rerun). Host cleanup still to
+   do on the server: `rm -rf ~/.local/lima-2.3.0 ~/.lima`, `sudo apt purge qemu-system-x86
+   qemu-utils ovmf`, `sudo gpasswd -d homan kvm`. Next: decide on stable promotion.
 2. Done 2026-11-27: PR #1 merged to `main` by fast-forward.
 3. Host cleanup done 2026-11-27 (vault erased, `~/openmedia`, recovery pin,
    `openmedia:local` and S1 diagnostics removed). Left on purpose: the preview.7
@@ -155,4 +160,4 @@ Release lessons that cost a version before:
 
 ## Suggested first prompt
 
-"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.9 is in production; pick the next open host combination (Ubuntu 26.04 arm64 or 24.04 amd64)."
+"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.9 is in production; every supported host has passed; decide on stable promotion."

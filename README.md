@@ -111,10 +111,11 @@ OpenMedia is a **preview**. Results by kind of evidence:
 - **Deployment (Ubuntu 26.04 LTS, amd64):** clean-server installation, update, rollback,
   shutdown, credential rotation, reboot and maintenance passed on the operator's server
   (feature 008 T063–T065).
-- **Deployment (Ubuntu 24.04 and 26.04 LTS, arm64):** the same installation, update and
-  rollback (failure and interruption cases included), shutdown, credential rotation, reboot,
-  backup/restore and removal procedures passed in a VM on each host on 2026-12-05, with real
-  delivery through Telegram. Ubuntu 24.04 amd64 has no recorded host acceptance.
+- **Deployment (Ubuntu 24.04 LTS amd64, and 24.04 and 26.04 LTS arm64):** the same
+  installation, update and rollback (failure and interruption cases included), shutdown,
+  credential rotation, reboot, backup/restore and removal procedures passed in a VM on each
+  host on 2026-12-05, with real delivery through Telegram. Every supported host combination
+  now has recorded host acceptance.
 - **Live through Telegram (2026-11-27):** two accounts, all sources above, 20 + 20 timing
   runs, YouTube Music context and collection checks, and real-client captions all passed
   (T066).
@@ -123,7 +124,7 @@ Still open before a stable release:
 
 - [x] Full live source suite (closed with preview.9 on 2026-11-30)
 - [x] Host acceptance on Ubuntu 24.04 arm64 and 26.04 arm64 (VMs, 2026-12-05)
-- [ ] Host acceptance on Ubuntu 24.04 amd64
+- [x] Host acceptance on Ubuntu 24.04 amd64 (VM, 2026-12-05)
 
 Known limitations: Telegram's hosted Bot API rewrites long and emoji filenames on upload
 (captions keep the full title; see [006 spec](specs/006-media-delivery-titles/spec.md)
