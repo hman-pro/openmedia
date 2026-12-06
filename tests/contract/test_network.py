@@ -309,3 +309,97 @@ def test_head_without_following_reports_its_status_to_the_response_hook(monkeypa
         transport.head("https://lnkd.in/p/dAjqaykT", follow_redirects=False)
     assert seen == [429]
     assert len(opened) == 1
+
+
+# --- Feature 009: download_pieces ---------------------------------------------------------
+
+
+def _piece_source(monkeypatch, transport, pieces: dict[str, bytes], statuses: dict[str, int] | None = None):
+    import io
+    from types import SimpleNamespace
+    requested: list[str] = []
+
+    def open_(url, **_kwargs):
+        requested.append(url)
+        status = (statuses or {}).get(url, 200)
+        body = pieces.get(url, b"")
+        response = SimpleNamespace(status=status, read=io.BytesIO(body).read,
+            getheader=lambda name: str(len(body)) if name.lower() == "content-length" else None)
+        return SimpleNamespace(close=lambda: None), response, url
+
+    monkeypatch.setattr(transport, "_open", open_)
+    return requested
+
+
+def test_download_pieces_writes_the_exact_concatenation_in_order(tmp_path, monkeypatch):
+    pieces = {f"https://media.example/p{i}": bytes([i]) * (i + 3) for i in range(4)}
+    transport = GuardedHTTPTransport()
+    requested = _piece_source(monkeypatch, transport, pieces)
+    destination = tmp_path / "selected.m4a"
+    written = transport.download_pieces(list(pieces), destination, output_limit=100, workspace_limit=200)
+    expected = b"".join(pieces.values())
+    assert written == len(expected) and destination.read_bytes() == expected
+    assert requested == list(pieces)
+
+
+def test_download_pieces_enforces_one_cumulative_limit(tmp_path, monkeypatch):
+    pieces = {f"https://media.example/p{i}": bytes(4) for i in range(3)}
+    transport = GuardedHTTPTransport()
+    _piece_source(monkeypatch, transport, pieces)
+    with pytest.raises(ResponseTooLarge):
+        transport.download_pieces(list(pieces), tmp_path / "selected.m4a", output_limit=10, workspace_limit=200)
+    assert not list(tmp_path.iterdir())
+
+
+def test_download_pieces_respects_the_workspace_limit(tmp_path, monkeypatch):
+    (tmp_path / "thumbnail.jpg").write_bytes(bytes(8))
+    pieces = {f"https://media.example/p{i}": bytes(4) for i in range(2)}
+    transport = GuardedHTTPTransport()
+    _piece_source(monkeypatch, transport, pieces)
+    with pytest.raises(ResponseTooLarge):
+        transport.download_pieces(list(pieces), tmp_path / "selected.m4a", output_limit=100, workspace_limit=12)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["thumbnail.jpg"]
+
+
+@pytest.mark.parametrize(("status", "category", "detail"), [(403, "unavailable", "expired_url"),
+    (410, "unavailable", "expired_url"), (429, "rate_limited", None), (500, "unavailable", None)])
+def test_download_pieces_maps_a_failed_piece_and_removes_the_partial_file(tmp_path, monkeypatch, status, category, detail):
+    from openmedia.sources import SourceAdapterError
+    pieces = {f"https://media.example/p{i}": bytes(4) for i in range(4)}
+    transport = GuardedHTTPTransport()
+    requested = _piece_source(monkeypatch, transport, pieces, {"https://media.example/p2": status})
+    with pytest.raises(SourceAdapterError) as caught:
+        transport.download_pieces(list(pieces), tmp_path / "selected.m4a", output_limit=100, workspace_limit=200)
+    assert (caught.value.category, caught.value.detail) == (category, detail)
+    assert requested == list(pieces)[:3]
+    assert not list(tmp_path.iterdir())
+
+
+def test_download_pieces_refuses_an_existing_destination_and_empty_input(tmp_path, monkeypatch):
+    transport = GuardedHTTPTransport()
+    _piece_source(monkeypatch, transport, {"https://media.example/p0": b"x"})
+    existing = tmp_path / "selected.m4a"
+    existing.write_bytes(b"old")
+    with pytest.raises(FileExistsError):
+        transport.download_pieces(["https://media.example/p0"], existing, output_limit=100, workspace_limit=200)
+    assert existing.read_bytes() == b"old"
+    with pytest.raises(ValueError):
+        transport.download_pieces([], tmp_path / "other.m4a", output_limit=100, workspace_limit=200)
+
+
+def test_download_pieces_removes_the_partial_file_when_the_deadline_passes_between_pieces(tmp_path, monkeypatch):
+    pieces = {f"https://media.example/p{i}": bytes(4) for i in range(3)}
+    transport = GuardedHTTPTransport()
+    requested = _piece_source(monkeypatch, transport, pieces)
+    serve = transport._open
+
+    def open_(url, **kwargs):
+        if url.endswith("p2"):
+            raise TimeoutError("deadline passed")  # what _open raises once the deadline has passed
+        return serve(url, **kwargs)
+
+    monkeypatch.setattr(transport, "_open", open_)
+    with pytest.raises(TimeoutError):
+        transport.download_pieces(list(pieces), tmp_path / "selected.m4a", output_limit=100, workspace_limit=200)
+    assert requested == list(pieces)[:2]
+    assert not list(tmp_path.iterdir())

@@ -29,19 +29,19 @@ from openmedia.sources import (
 
 
 PRIVATE_CHAT_GUIDANCE = "Please send the link in a private chat with this bot."
-ONE_LINK_GUIDANCE = "Send exactly one supported public YouTube, YouTube Music, LinkedIn, or Instagram link."
+ONE_LINK_GUIDANCE = "Send exactly one supported public YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link."
 # Both texts are fixed by 003 contracts/telegram-bot.md "Help text"; the limits in HELP_TEXT
 # must match MAX_HOSTED_FILE_BYTES and SELECTION_SECONDS.
 START_TEXT = (
-    "Send me one public YouTube, YouTube Music, LinkedIn, or Instagram link and I'll send the file back. "
+    "Send me one public YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and I'll send the file back. "
     "Details: /help"
 )
 HELP_TEXT = (
     "Send one public link and I'll send the media back unchanged.\n"
     "\n"
     "How to use:\n"
-    "1. Paste one link here: a YouTube video, YouTube Music track, LinkedIn post, or Instagram post.\n"
-    "2. For videos, tap Video, Video (no sound), or Audio only. Pictures and YouTube Music tracks are sent straight away.\n"
+    "1. Paste one link here: a YouTube video, YouTube Music or SoundCloud track, LinkedIn post, or Instagram post.\n"
+    "2. For videos, tap Video, Video (no sound), or Audio only. Pictures and music tracks are sent straight away.\n"
     "3. Wait for the file. Big videos can take a few minutes.\n"
     "\n"
     "Good to know:\n"
@@ -52,10 +52,10 @@ HELP_TEXT = (
 )
 # Bot profile texts, shown before the first /start; Telegram caps them at 512 and 120 characters.
 DESCRIPTION_TEXT = (
-    "Send one public YouTube, YouTube Music, LinkedIn, or Instagram link and get the media file back, "
+    "Send one public YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and get the media file back, "
     "unchanged. Files up to 50 MB. Tap Start, then paste a link."
 )
-SHORT_DESCRIPTION_TEXT = "Public YouTube, YouTube Music, LinkedIn, and Instagram media, sent back unchanged."
+SHORT_DESCRIPTION_TEXT = "Public YouTube, YouTube Music, SoundCloud, LinkedIn, and Instagram media, sent back unchanged."
 
 
 async def publish_profile(bot: Any) -> None:
@@ -87,20 +87,23 @@ def stage_outcome(category: ErrorCategory | str) -> str:
         return "failed"
 
 
-def failure_message(category: ErrorCategory | str, *, stage: str) -> str:
+def failure_message(category: ErrorCategory | str, *, stage: str, platform: str | None = None) -> str:
     """A complete reply: the category's own guidance, or the stage sentence plus the retry step."""
     error = ErrorCategory(category)
-    return _guidance(error, stage) or f"The {stage} stage {stage_outcome(error)}. {RETRY_STEP}"
+    return _guidance(error, stage, platform) or f"The {stage} stage {stage_outcome(error)}. {RETRY_STEP}"
 
 
-def failure_next_step(category: ErrorCategory | str, *, stage: str) -> str:
+def failure_next_step(category: ErrorCategory | str, *, stage: str, platform: str | None = None) -> str:
     """The next step for a status surface that already states how the stage ended."""
     error = ErrorCategory(category)
-    return _guidance(error, stage) or RETRY_STEP
+    return _guidance(error, stage, platform) or RETRY_STEP
 
 
-def _guidance(error: ErrorCategory, stage: str) -> str | None:
-    """Category-specific guidance; None for categories that only say which stage ended how."""
+def _guidance(error: ErrorCategory, stage: str, platform: str | None = None) -> str | None:
+    """Category-specific guidance; None for categories that only say which stage ended how.
+
+    Only the short-link texts depend on ``platform``; LinkedIn's wording is the default.
+    """
     if error is ErrorCategory.UNSUPPORTED_URL:
         return "Send one supported public media link."
     if error is ErrorCategory.MUSIC_COLLECTION:
@@ -114,6 +117,9 @@ def _guidance(error: ErrorCategory, stage: str) -> str | None:
             "That content can't be opened without logging in. It may be private, removed, "
             "or shared only with the author's followers or connections. Send another public link."
         )
+    if error is ErrorCategory.PREVIEW_ONLY:
+        # 009 FR-008: never a clip in place of the track; no length, previews vary.
+        return "SoundCloud only offers a preview of this track without logging in. Send another public track link."
     if error is ErrorCategory.NO_NATIVE_AUDIO:
         return "The source has no downloadable native audio-only option. Send another public track link."
     if error is ErrorCategory.NO_FORMATS:
@@ -140,8 +146,12 @@ def _guidance(error: ErrorCategory, stage: str) -> str | None:
     if error is ErrorCategory.INVALID_SOURCE_RESPONSE:
         return "The source returned an unsupported response. Submit the link again later."
     if error is ErrorCategory.SHORT_LINK_UNRESOLVED:
+        if platform == "soundcloud":
+            return "That SoundCloud link could not be opened. Send the track's full soundcloud.com address."
         return "That LinkedIn link could not be opened. Send the post's full linkedin.com address."
     if error is ErrorCategory.SHORT_LINK_NOT_POST:
+        if platform == "soundcloud":
+            return "That SoundCloud link does not lead to a supported track. Send a public SoundCloud track link."
         return "That LinkedIn link does not lead to a supported post. Send a public LinkedIn post link."
     return None
 

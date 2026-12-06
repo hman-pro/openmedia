@@ -272,3 +272,98 @@ def test_ordinary_youtube_list_remains_unsupported_collection() -> None:
     with pytest.raises(SourceAdapterError) as caught:
         recognize_source_url("https://www.youtube.com/watch?v=abcDEF12345&list=PLexample")
     assert caught.value.category is ErrorCategory.UNSUPPORTED_COLLECTION
+
+
+# --- Feature 009: SoundCloud ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "identity"),
+    [
+        ("https://soundcloud.com/example-artist/example-track", "example-artist/example-track"),
+        ("https://www.soundcloud.com/example-artist/example-track/", "example-artist/example-track"),
+        ("https://m.soundcloud.com/Example-Artist/Example_Track", "example-artist/example_track"),
+        ("https://soundcloud.com/example-artist/example-track?si=abc&utm_source=clipboard", "example-artist/example-track"),
+        ("https://soundcloud.com/example-artist/example-track?in=example-artist/sets/a-set", "example-artist/example-track"),
+        ("https://soundcloud.com/Example-Artist/old-mix/s-AyZUd", "example-artist/old-mix/s-AyZUd"),
+    ],
+)
+def test_soundcloud_track_routes(url: str, identity: str) -> None:
+    route = recognize_source_url(url)
+    assert route == SourceRoute("soundcloud", identity, f"https://soundcloud.com/{identity}", "audio")
+
+
+def test_soundcloud_short_link_is_recognized() -> None:
+    route = recognize_source_url("https://on.soundcloud.com/9TqpUbrnArHjKNAq6")
+    assert route == SourceRoute("soundcloud", "9TqpUbrnArHjKNAq6", "https://on.soundcloud.com/9TqpUbrnArHjKNAq6", "short_link")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://soundcloud.com/example-artist",
+        "https://soundcloud.com/example-artist/sets/a-set",
+        "https://soundcloud.com/example-artist/sets/a-set/s-AbCdE",
+        "https://soundcloud.com/example-artist/albums",
+        "https://soundcloud.com/example-artist/tracks",
+        "https://soundcloud.com/example-artist/popular-tracks",
+        "https://soundcloud.com/example-artist/reposts",
+        "https://soundcloud.com/example-artist/likes",
+        "https://soundcloud.com/example-artist/spotlight",
+        "https://soundcloud.com/stations/track/example-artist/example-track",
+    ],
+)
+def test_soundcloud_collections_are_unsupported_collections(url: str) -> None:
+    with pytest.raises(SourceAdapterError) as caught:
+        recognize_source_url(url)
+    assert caught.value.category is ErrorCategory.UNSUPPORTED_COLLECTION
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://soundcloud.com/",
+        "https://soundcloud.com/discover",
+        "https://soundcloud.com/search/sounds",
+        "https://soundcloud.com/you/library",
+        "https://soundcloud.com/charts/top",
+        "https://soundcloud.com/example-artist/example-track/comments",
+        "https://soundcloud.com/example-artist/comments",
+        "https://soundcloud.com/example-artist/followers",
+        "https://soundcloud.com/example-artist/following",
+        "https://soundcloud.com/example-artist/example-track/s-",
+        "https://soundcloud.com/example-artist/example-track/s-AbC/extra",
+        "https://soundcloud.com/exa%20mple/track",
+        "https://on.soundcloud.com/",
+        "https://on.soundcloud.com/abc/def",
+        "https://on.soundcloud.com/abc-def",
+        "https://soundcloud.com/example-artist/example-track#t=1:00",
+    ],
+)
+def test_soundcloud_other_paths_are_unsupported(url: str) -> None:
+    with pytest.raises(SourceAdapterError) as caught:
+        recognize_source_url(url)
+    assert caught.value.category is ErrorCategory.UNSUPPORTED_URL
+
+
+@pytest.mark.parametrize(
+    ("raw", "normalized"),
+    [
+        ("soundcloud.com/example-artist/example-track", "https://soundcloud.com/example-artist/example-track"),
+        ("http://m.soundcloud.com/a/b", "https://m.soundcloud.com/a/b"),
+        ("on.soundcloud.com/9TqpUbrnArHjKNAq6", "https://on.soundcloud.com/9TqpUbrnArHjKNAq6"),
+    ],
+)
+def test_soundcloud_links_are_normalized_like_other_hosts(raw: str, normalized: str) -> None:
+    assert normalize_supported_link(raw) == normalized
+
+
+def test_soundcloud_plus_youtube_gets_one_link_guidance() -> None:
+    with pytest.raises(InputError) as caught:
+        parse_link_message("https://soundcloud.com/a/b https://youtu.be/abcDEF12345", chat_type="private")
+    assert str(caught.value) == ONE_LINK_GUIDANCE
+
+
+def test_lookalike_soundcloud_hosts_are_not_supported() -> None:
+    assert normalize_supported_link("https://soundcloud.com.example.com/a/b") is None
+    assert normalize_supported_link("https://api.soundcloud.com/tracks/1") is None

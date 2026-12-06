@@ -45,6 +45,10 @@ resolution outcome (`not_found`, `no_redirect`, `too_many_redirects`, `timed_out
 - LinkedIn short link (added by 004): `lnkd.in/p/<code>` is resolved in the inspect worker
   with one no-follow `HEAD` before any adapter runs, then routed as the post it names. See
   [linkedin-links.md](../../004-linkedin-share-links/contracts/linkedin-links.md#short-link-resolution).
+- SoundCloud track (added by 009): single tracks, secret tracks and `on.soundcloud.com`
+  share links through yt-dlp's `Soundcloud` extractor; HLS audio is joined from the source's
+  own pieces in the guarded transport. See
+  [soundcloud-source.md](../../009-soundcloud-tracks/contracts/soundcloud-source.md).
 - LinkedIn image: normalize the post activity ID to its public embed URL. Accept only one
   explicit feed-image attachment in the matching post, not an avatar, article cover, or
   Open Graph preview. Reject absent/ambiguous attachment identity and multiple attachments.

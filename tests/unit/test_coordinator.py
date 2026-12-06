@@ -453,3 +453,38 @@ async def test_tap_during_publication_is_stale_when_publication_never_comes() ->
     selection = await asyncio.wait_for(_tap(registry, item), 1)
     assert selection.outcome is SelectionOutcome.STALE
     assert item.state is RequestState.CHECKING
+
+
+# --- Feature 009: SoundCloud short links rebind to the resolved track ---------------------
+
+
+def _audio_option():
+    from openmedia.models import FormatOption
+    return FormatOption(0, "yt_dlp", "hls_aac_160k", "audio", "m4a", "audio/mp4")
+
+
+def _soundcloud_result(canonical: str, media_id: str, platform: str = "soundcloud"):
+    from openmedia.models import MediaMetadata
+    from openmedia.sources import InspectResult
+    return InspectResult(MediaMetadata(platform, canonical, media_id, media_kind="audio"), (_audio_option(),))
+
+
+def test_a_soundcloud_short_link_adopts_the_resolved_track_identity() -> None:
+    from openmedia.coordinator import RequestRegistry, _bind_identity
+    request = RequestRegistry(monotonic=lambda: 10).new_request(user_id=1, chat_id=1,
+        source_url="https://on.soundcloud.com/9TqpUbrnArHjKNAq6", platform="soundcloud", media_id="9TqpUbrnArHjKNAq6")
+    assert _bind_identity(request, _soundcloud_result("https://soundcloud.com/excision/robokitty", "excision/robokitty"))
+    assert (request.source_url, request.media_id) == ("https://soundcloud.com/excision/robokitty", "excision/robokitty")
+
+
+@pytest.mark.parametrize(("canonical", "media_id"), [
+    ("https://soundcloud.com/excision/robokitty", "excision/other"),
+    ("https://www.linkedin.com/posts/x-share-7508424761698410497-2cX9/", "7508424761698410497"),
+])
+def test_a_soundcloud_short_link_never_adopts_a_mismatched_identity(canonical, media_id) -> None:
+    from openmedia.coordinator import RequestRegistry, WorkflowError, _bind_identity
+    request = RequestRegistry(monotonic=lambda: 10).new_request(user_id=1, chat_id=1,
+        source_url="https://on.soundcloud.com/9TqpUbrnArHjKNAq6", platform="soundcloud", media_id="9TqpUbrnArHjKNAq6")
+    platform = "linkedin" if "linkedin" in canonical else "soundcloud"
+    with pytest.raises(WorkflowError):
+        _bind_identity(request, _soundcloud_result(canonical, media_id, platform))

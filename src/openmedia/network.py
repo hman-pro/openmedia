@@ -10,7 +10,7 @@ import ssl
 import zlib
 import stat
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -344,6 +344,70 @@ class GuardedHTTPTransport:
                 destination.unlink()
             except FileNotFoundError:
                 pass
+            raise
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+        validate_owned_file(destination, parent, max_bytes=output_limit)
+        return written
+
+    def download_pieces(
+        self,
+        urls: Sequence[str],
+        destination: Path,
+        *,
+        output_limit: int,
+        workspace_limit: int,
+        headers: Mapping[str, str] | None = None,
+        deadline: float | None = None,
+    ) -> int:
+        """Stream several URLs, in order, into one new owned file (009 contract "Segmented download").
+
+        The pieces share one byte budget: the smaller of ``output_limit`` and the workspace
+        space left. Each piece's status is classified exactly as a single download's, and any
+        failure removes the partial file. The result is the pieces' bodies concatenated.
+        """
+        if not urls:
+            raise ValueError("download_pieces needs at least one URL")
+        if output_limit <= 0 or workspace_limit <= 0:
+            raise ValueError("download limits must be positive")
+        destination = Path(destination)
+        if not destination.is_absolute() or destination.name in ("", ".", ".."):
+            raise FileBoundaryError("destination must be a named absolute path")
+        parent = destination.parent.resolve(strict=True)
+        if parent != destination.parent:
+            raise FileBoundaryError("destination parent cannot traverse a symlink")
+        remaining_workspace = workspace_limit - workspace_usage(parent)
+        if remaining_workspace <= 0:
+            raise ResponseTooLarge("workspace limit is already exhausted")
+        limit = min(output_limit, remaining_workspace)
+
+        descriptor: int | None = None
+        created = False
+        written = 0
+
+        def create() -> int:
+            nonlocal descriptor, created
+            if descriptor is None:
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                descriptor = os.open(destination, flags, 0o600)
+                created = True
+            return descriptor
+
+        try:
+            for url in urls:
+                written += self._download_piece(url, create, headers=headers, deadline=deadline,
+                    limit=limit, written=written)
+            os.fsync(create())
+        except BaseException:
+            if descriptor is not None:
+                os.close(descriptor)
+                descriptor = None
+            if created:
+                # Only a file this call created is removed; a pre-existing path is never touched.
+                destination.unlink(missing_ok=True)
             raise
         finally:
             if descriptor is not None:
