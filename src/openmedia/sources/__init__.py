@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from dataclasses import replace
-from typing import Any, Iterable, Mapping, Protocol, runtime_checkable
+from typing import Any, Iterable, Mapping, Protocol, Sequence, runtime_checkable
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from openmedia.models import FormatOption, MediaMetadata
@@ -29,6 +29,20 @@ _LINKEDIN_SHORT_CODE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _LINKEDIN_POST_SLUG = re.compile(
     r"^(?P<prefix>[^/?#\s]+)[-_](?P<type>activity|ugcPost|share)-(?P<id>\d{8,32})(?:-(?P<code>[A-Za-z0-9_-]{1,32}))?$"
 )
+# Feature 009 (data-model "SourceRoute"): slugs are case-insensitive at SoundCloud, so the
+# identity folds them; a secret token is case-sensitive and kept as sent.
+_SOUNDCLOUD_HOSTS = frozenset({"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"})
+_SOUNDCLOUD_SLUG = re.compile(r"^[A-Za-z0-9_-]{1,255}$")
+_SOUNDCLOUD_TOKEN = re.compile(r"^s-[A-Za-z0-9]{1,64}$")
+_SOUNDCLOUD_SHORT_CODE = re.compile(r"^[A-Za-z0-9]{1,32}$")
+_SOUNDCLOUD_RESERVED = frozenset({
+    "discover", "stream", "search", "you", "upload", "charts", "pages", "terms-of-use", "settings",
+    "messages", "notifications", "people", "popular", "tags", "jobs", "imprint", "mobile", "apps",
+    "pro", "premium", "connect", "signin", "logout",
+})
+_SOUNDCLOUD_COLLECTIONS = frozenset({
+    "sets", "albums", "tracks", "popular-tracks", "reposts", "likes", "spotlight", "toptracks",
+})
 _LINKEDIN_UNTYPED_POST_SLUG = re.compile(r"^[^/?#\s]+?-(?P<id>\d{8,32})(?:-[A-Za-z0-9_-]{1,32})?$")
 SUPPORTED_HOSTS = frozenset(
     {
@@ -42,11 +56,15 @@ SUPPORTED_HOSTS = frozenset(
         "linkedin.com",
         "www.linkedin.com",
         "lnkd.in",
+        "soundcloud.com",
+        "www.soundcloud.com",
+        "m.soundcloud.com",
+        "on.soundcloud.com",
     }
 )
 _SCHEME = re.compile(r"https?://", re.IGNORECASE)
 _BARE_SUPPORTED_HOST = re.compile(
-    r"^(?:music\.youtube\.com(?:/|$)|(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com|linkedin\.com|lnkd\.in)(?:/|$))",
+    r"^(?:music\.youtube\.com(?:/|$)|on\.soundcloud\.com(?:/|$)|(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com|linkedin\.com|lnkd\.in|soundcloud\.com)(?:/|$))",
     re.IGNORECASE,
 )
 
@@ -142,6 +160,16 @@ def recognize_source_url(url: str) -> SourceRoute:
             return SourceRoute("linkedin", code, f"https://lnkd.in/p/{code}", "short_link")
         raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
 
+    if host == "on.soundcloud.com":
+        # Like lnkd.in: a placeholder identity until the inspect worker resolves it (009 R4).
+        if len(segments) == 1 and _SOUNDCLOUD_SHORT_CODE.fullmatch(segments[0]):
+            code = segments[0]
+            return SourceRoute("soundcloud", code, f"https://on.soundcloud.com/{code}", "short_link")
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+
+    if host in _SOUNDCLOUD_HOSTS:
+        return _soundcloud_route(segments)
+
     if host == "music.youtube.com":
         query = parse_qs(parts.query, keep_blank_values=True)
         values = query.get("v", [])
@@ -219,6 +247,30 @@ def recognize_source_url(url: str) -> SourceRoute:
     raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
 
 
+def _soundcloud_route(segments: list[str]) -> SourceRoute:
+    """Classify a SoundCloud path (009 data-model "SourceRoute"); the query never matters."""
+    if not segments or segments[0].lower() in _SOUNDCLOUD_RESERVED:
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+    if segments[0].lower() == "stations" or len(segments) == 1:
+        # A profile or a station lists many tracks.
+        if all(_SOUNDCLOUD_SLUG.fullmatch(segment) for segment in segments[:1]):
+            raise SourceAdapterError(ErrorCategory.UNSUPPORTED_COLLECTION, stage="input")
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+    artist, track = segments[0], segments[1]
+    if not _SOUNDCLOUD_SLUG.fullmatch(artist):
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+    if track.lower() in _SOUNDCLOUD_COLLECTIONS:
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_COLLECTION, stage="input")
+    if not _SOUNDCLOUD_SLUG.fullmatch(track) or len(segments) > 3:
+        raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+    media_id = f"{artist.lower()}/{track.lower()}"
+    if len(segments) == 3:
+        if not _SOUNDCLOUD_TOKEN.fullmatch(segments[2]):
+            raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
+        media_id = f"{media_id}/{segments[2]}"
+    return SourceRoute("soundcloud", media_id, f"https://soundcloud.com/{media_id}", "audio")
+
+
 class Operation(StrEnum):
     INSPECT = "inspect"
     DOWNLOAD = "download"
@@ -227,6 +279,7 @@ class Operation(StrEnum):
 class ErrorCategory(StrEnum):
     MUSIC_COLLECTION = "music_collection"  # Input-stage single-track refusal.
     NO_NATIVE_AUDIO = "no_native_audio"  # Inspection-stage native audio absence.
+    PREVIEW_ONLY = "preview_only"  # 009: a logged-out visitor is offered only a preview.
     UNSUPPORTED_URL = "unsupported_url"
     UNSUPPORTED_COLLECTION = "unsupported_collection"
     UNAVAILABLE = "unavailable"
@@ -247,7 +300,7 @@ class ErrorCategory(StrEnum):
 # only download failure a metadata refresh can repair, so it is the only one that triggers it.
 EXPIRED_URL = "expired_url"
 
-# The failed outcomes of resolving a LinkedIn short link (specs/004-linkedin-share-links/
+# The failed outcomes of resolving a LinkedIn or SoundCloud short link (specs/004-linkedin-share-links/
 # data-model.md "ResolutionOutcome"). Only these may travel as an error detail between the
 # worker and the supervisor; anything else is dropped so no URL or free text crosses over.
 RESOLUTION_FAILURES = frozenset(
@@ -259,6 +312,9 @@ RESOLUTION_FAILURES = frozenset(
         "unreachable",
         "outside_linkedin",
         "not_a_post",
+        # Feature 009: SoundCloud short links (additive to the 004 data model).
+        "outside_soundcloud",
+        "not_a_track",
     }
 )
 
@@ -410,6 +466,18 @@ class GuardedTransport(Protocol):
         headers: Mapping[str, str] | None = None,
         deadline: float | None = None,
         range_bytes: int | None = None,
+    ) -> int: ...
+
+
+    def download_pieces(
+        self,
+        urls: "Sequence[str]",
+        destination: Path,
+        *,
+        output_limit: int,
+        workspace_limit: int,
+        headers: Mapping[str, str] | None = None,
+        deadline: float | None = None,
     ) -> int: ...
 
 

@@ -28,10 +28,10 @@ implement. Network stays disabled in controlled tests.
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T003 Add `ErrorCategory.PREVIEW_ONLY`; add `outside_soundcloud` and `not_a_track` to
+- [X] T003 Add `ErrorCategory.PREVIEW_ONLY`; add `outside_soundcloud` and `not_a_track` to
   `RESOLUTION_FAILURES`; add the four SoundCloud hosts to `SUPPORTED_HOSTS` and
   `_BARE_SUPPORTED_HOST`. All in `src/openmedia/sources/__init__.py`.
-- [ ] T004 Add SoundCloud recognition to `recognize_source_url`, per data-model "SourceRoute",
+- [X] T004 Add SoundCloud recognition to `recognize_source_url`, per data-model "SourceRoute",
   in `src/openmedia/sources/__init__.py`: track, secret track, short link, collections and
   reserved paths. Tests go in `tests/unit/test_links.py`:
   - each route form and case-folding;
@@ -41,7 +41,7 @@ implement. Network stays disabled in controlled tests.
   - reserved paths refused as `unsupported_url`;
   - one SoundCloud plus one YouTube link get the existing one-link guidance;
   - every existing route unchanged.
-- [ ] T005 Add `download_pieces(urls, destination, *, output_limit, workspace_limit, headers,
+- [X] T005 Add `download_pieces(urls, destination, *, output_limit, workspace_limit, headers,
   deadline) -> int` to the `GuardedTransport` protocol in `src/openmedia/sources/__init__.py`
   and to `GuardedHTTPTransport` in `src/openmedia/network.py`. It must:
   - write pieces in order into one `O_EXCL` file;
