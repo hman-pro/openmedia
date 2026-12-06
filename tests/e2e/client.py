@@ -18,6 +18,7 @@ from typing import Any
 from telethon import TelegramClient, events
 from telethon.tl.types import (
     DocumentAttributeAnimated,
+    DocumentAttributeAudio,
     DocumentAttributeFilename,
     DocumentAttributeVideo,
     MessageMediaDocument,
@@ -42,6 +43,9 @@ class ReceivedFile:
     filename: str | None
     supports_streaming: bool | None
     animated: bool
+    title: str | None = None
+    performer: str | None = None
+    duration: int | None = None
     data: bytes = field(repr=False, default=b"")
 
     @property
@@ -82,6 +86,7 @@ def _file(message: Any, data: bytes) -> ReceivedFile:
     filename = None
     streaming = None
     animated = False
+    audio: Any = None
     for attribute in document.attributes:
         if isinstance(attribute, DocumentAttributeFilename):
             filename = attribute.file_name
@@ -89,11 +94,15 @@ def _file(message: Any, data: bytes) -> ReceivedFile:
             streaming = attribute.supports_streaming
         elif isinstance(attribute, DocumentAttributeAnimated):
             animated = True
+        elif isinstance(attribute, DocumentAttributeAudio):
+            audio = attribute
     kind = ("video" if message.video else "gif" if message.gif else "audio" if message.audio
             else "voice" if message.voice else "document")
     return ReceivedFile(kind=kind, mime=document.mime_type, size=document.size,
                         caption=message.message or "", filename=filename,
-                        supports_streaming=streaming, animated=animated, data=data)
+                        supports_streaming=streaming, animated=animated,
+                        title=getattr(audio, "title", None), performer=getattr(audio, "performer", None),
+                        duration=getattr(audio, "duration", None), data=data)
 
 
 class BotChat:

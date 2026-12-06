@@ -9,7 +9,7 @@ request, as in features 001–006.
 |---|---|---|
 | `platform` | `"soundcloud"` | `"soundcloud"` |
 | `media_id` | `<artist>/<track>` lower-cased, plus `/s-<token>` with the token's case kept | the short code (placeholder until resolved) |
-| `canonical_url` | `https://soundcloud.com/<media_id>` (query and fragment dropped) | `https://on.soundcloud.com/<code>` |
+| `canonical_url` | `https://soundcloud.com/<media_id>` (query dropped; a fragment is refused, as on every route) | `https://on.soundcloud.com/<code>` |
 | `route_kind` | `"audio"` | `"short_link"` |
 | `urn_kind` | `None` | `None` |
 
@@ -30,7 +30,8 @@ Collection routes give `unsupported_collection`:
 - the first segment `stations`.
 
 Everything else, including `/<artist>/<track>/<x>` where `<x>` is not a secret token (for
-example `comments`), gives `unsupported_url`.
+example `comments`), gives `unsupported_url`, as do the profile pages
+`/<artist>/comments`, `/followers` and `/following`.
 
 ## ErrorCategory (extended)
 

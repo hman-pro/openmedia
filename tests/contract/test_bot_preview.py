@@ -437,8 +437,8 @@ def test_music_help_start_and_input_guidance_match_single_track_scope() -> None:
     from openmedia.bot import HELP_TEXT, START_TEXT, ONE_LINK_GUIDANCE, DESCRIPTION_TEXT, SHORT_DESCRIPTION_TEXT
     for text in (HELP_TEXT, START_TEXT, ONE_LINK_GUIDANCE, DESCRIPTION_TEXT, SHORT_DESCRIPTION_TEXT):
         assert "YouTube Music" in text
-        assert "LinkedIn" in text and "Instagram" in text
-    assert "YouTube Music track" in HELP_TEXT
+        assert "LinkedIn" in text and "Instagram" in text and "SoundCloud" in text
+    assert "YouTube Music or SoundCloud track" in HELP_TEXT
     assert "sent straight away" in HELP_TEXT
     assert "Video (no sound)" in HELP_TEXT and "Pictures" in HELP_TEXT
     assert "50 MB" in HELP_TEXT and "15 minutes" in HELP_TEXT

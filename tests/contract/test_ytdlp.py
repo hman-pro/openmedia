@@ -529,3 +529,53 @@ def test_other_platforms_keep_their_protocol_and_extension_sets(extra, route) ->
     info["formats"].append(extra)
     changed = normalize_info(info, max_file_bytes=50_000_000, source_route=music_route() if route == "music" else None)
     assert [o.source_format_id for o in changed.options] == [o.source_format_id for o in baseline.options]
+
+
+def test_soundcloud_encrypted_streams_are_never_options() -> None:
+    info = load("soundcloud-hls-aac.json")
+    plain = info["formats"][1]
+    # yt-dlp names SoundCloud's encrypted-hls transcodings hls-aes_<preset>; list one first so a tie would pick it.
+    info["formats"].insert(0, dict(plain, format_id="hls-aes_aac_160k_hq",
+        url="https://playback.example.invalid/encrypted-hls/aac_160k/playlist.m3u8"))
+    result = normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert {option.source_format_id for option in result.options} == {"hls_aac_96k", "hls_aac_160k"}
+
+
+def test_soundcloud_only_joins_fmp4_and_mp3_playlists() -> None:
+    info = load("soundcloud-hls-aac.json")
+    info["formats"].append({"format_id": "hls_opus_64k", "url": "https://playback.example.invalid/opus/playlist.m3u8",
+        "protocol": "m3u8_native", "ext": "opus", "vcodec": "none", "acodec": "opus", "abr": 64, "tbr": 64,
+        "filesize_approx": 1_000_000})
+    result = normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert "hls_opus_64k" not in {option.source_format_id for option in result.options}
+
+
+def test_soundcloud_extractor_allowance_loads_only_the_track_extractor() -> None:
+    from yt_dlp import YoutubeDL
+
+    with YoutubeDL({**YTDLP_OPTIONS, "quiet": True}) as ydl:
+        names = {extractor.IE_NAME for extractor in ydl._ies.values() if extractor.IE_NAME.startswith("soundcloud")}
+    assert names == {"soundcloud"}
+
+
+def test_soundcloud_relative_pieces_resolve_against_the_redirected_playlist_address(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from openmedia.sources.ytdlp import YtDlpAdapter
+
+    body = b"#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:10,\nseg-0.m4s\n#EXT-X-ENDLIST\n"
+    seen = {}
+
+    class Transport:
+        def fetch_metadata(self, url, *, headers=None, deadline=None):
+            seen["playlist"] = url
+            return SimpleNamespace(status=200, body=body, url="https://cdn2.example.invalid/moved/playlist.m3u8")
+
+        def download_pieces(self, urls, destination, **_limits):
+            seen["pieces"] = tuple(urls)
+            return 1
+
+    request = SimpleNamespace(deadline=None, output_limit=100, workspace_limit=200)
+    reference = {"url": "https://playback.example.invalid/aac_160k/playlist.m3u8", "protocol": "hls"}
+    YtDlpAdapter._download_hls(request, reference, tmp_path / "selected.m4a", transport=Transport())
+    assert seen["pieces"] == ("https://cdn2.example.invalid/moved/init.mp4", "https://cdn2.example.invalid/moved/seg-0.m4s")

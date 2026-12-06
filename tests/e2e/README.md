@@ -58,7 +58,8 @@ Instagram cases are spaced 60 s apart.
 
 The live-suite IDs under `"cases"` (`youtube-video`, `youtube-music`,
 `youtube-music-context`, `linkedin-video`, `linkedin-short-video`, `linkedin-hyphen-code`,
-`linkedin-image`, `instagram-video`, `instagram-image`) plus these under a separate
+`linkedin-image`, `instagram-video`, `instagram-image`, `soundcloud-track`,
+`soundcloud-short-link`, `soundcloud-preview`) plus these under a separate
 `"e2e_cases"` list, which the live source suite does not iterate (an all-over-limit case
 would fail it). Entries need only `case_id` and `url`:
 

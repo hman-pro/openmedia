@@ -4,7 +4,7 @@
 
 **Send a link. Get the original file, byte for byte.**
 
-A self-hosted Telegram bot for public YouTube, YouTube Music, LinkedIn, and Instagram media. It picks the
+A self-hosted Telegram bot for public YouTube, YouTube Music, SoundCloud, LinkedIn, and Instagram media. It picks the
 best native version the source offers for each choice and delivers it without re-encoding.
 
 [![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -47,7 +47,7 @@ sequenceDiagram
     actor U as You (private chat)
     participant B as OpenMedia bot
     participant W as Isolated worker
-    participant S as Source (YouTube / LinkedIn / Instagram)
+    participant S as Source (YouTube / SoundCloud / LinkedIn / Instagram)
 
     U->>B: https://youtu.be/…
     B->>W: inspect (60 s deadline)
@@ -75,6 +75,7 @@ download-and-send stage has 10 minutes to finish.
 |---|---|---|---|
 | YouTube | `youtube.com/watch?v=…`, `youtu.be/…`, `youtube.com/shorts/…` | Single video | Passes live and through Telegram on the deployed bot |
 | YouTube Music | `music.youtube.com/watch?v=…` with optional listening/sharing context | One complete native audio track, sent automatically as a document | Passes live and through Telegram on the deployed bot; context and offset links deliver the same bytes |
+| SoundCloud | `soundcloud.com/<artist>/<track>`, secret links `…/<track>/s-…`, app share links `on.soundcloud.com/…` | One complete track, sent automatically as playable Telegram audio with title, performer, duration and cover | Passes live and through Telegram on the dev bot (see feature 009 validation) |
 | LinkedIn | `linkedin.com/posts/…`, `linkedin.com/feed/update/urn:li:…`, app share links `lnkd.in/p/…` | Video or single image | Passes live and through Telegram on the deployed bot, including `lnkd.in` short links |
 | Instagram | `instagram.com/p/…`, `instagram.com/reel/…` | Video, single image | Video and single image delivered through Telegram on the deployed bot (preview.9) |
 
@@ -86,6 +87,13 @@ inline playback, subscriptions, conversion and tag rewriting are not promised. M
 the same artwork/title/duration card and shows `Audio only — downloading…`. Missing native
 audio asks for another public track, while size/source/send failures retain their meanings.
 See [feature 005 validation](specs/005-youtube-music-download/validation.md) for evidence.
+
+SoundCloud uses the same automatic audio flow but sends a playable audio message instead of a
+document. The file is the source's own HLS pieces joined byte-for-byte (AAC in M4A, or MP3
+on older uploads), with no conversion. Tracks that SoundCloud only previews to logged-out
+visitors (often major-label releases) are refused; the original-file download needs a login
+and is never used. Profiles, sets, albums, likes, reposts and stations are refused. See
+[feature 009 validation](specs/009-soundcloud-tracks/validation.md).
 
 **Out of scope:** playlists, live streams, carousels and multi-item posts, stories, private
 or login-gated content, and any source not listed above. The bot explains each rejection, for
@@ -285,9 +293,9 @@ flowchart LR
     end
 
     subgraph child [Worker process · one per operation]
-        ROUTER["sources/<br/>SourceRouter"] --> YT["ytdlp.py<br/>YouTube · LinkedIn/IG video"]
+        ROUTER["sources/<br/>SourceRouter"] --> YT["ytdlp.py<br/>YouTube · SoundCloud · LinkedIn/IG video"]
         ROUTER --> IG["instagram.py<br/>single image"]
-        ROUTER --> LI["linkedin.py<br/>short links · single image"]
+        ROUTER --> LI["linkedin.py · shortlinks.py<br/>short links · single image"]
         YT & IG & LI --> NET["network.py<br/>public-only guarded transport"]
     end
 

@@ -24,6 +24,7 @@ from openmedia.models import (
     RequestState,
 )
 from openmedia.sources import RESOLUTION_FAILURES, DownloadResult, InspectResult
+from openmedia.sources.shortlinks import RULES as SHORT_LINK_RULES
 
 
 # A tap can arrive while its card is still being recorded; it waits this long, then is stale.
@@ -613,7 +614,7 @@ CleanupCallable = Callable[[DownloadRequest], Awaitable[Any]]
 
 
 # The route kinds a resolved short link may name, per platform (004; 009 research R4).
-_SHORT_LINK_ITEM_KINDS = {"linkedin": frozenset({"post", "embed"}), "soundcloud": frozenset({"audio"})}
+_SHORT_LINK_ITEM_KINDS = {platform: rule.route_kinds for platform, rule in SHORT_LINK_RULES.items()}
 
 
 def _bind_identity(request: DownloadRequest, result: InspectResult) -> bool:

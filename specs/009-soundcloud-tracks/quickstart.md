@@ -42,7 +42,7 @@ Expected:
 
 ```bash
 scripts/dev.sh                                  # dev bot, token from Keychain
-uv run --group e2e pytest tests/e2e             # includes the SoundCloud audio case
+uv run --group e2e pytest -m e2e                # includes the SoundCloud audio case
 ```
 
 Expected:

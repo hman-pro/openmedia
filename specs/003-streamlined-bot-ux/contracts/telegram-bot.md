@@ -88,12 +88,13 @@ and never retrying an ambiguous upload apply to both methods.
 
 ## Help text
 
-(amended) `/start` and `/help` reply with different texts. Both are plain text (no
+(amended; feature 009 adds SoundCloud to the platform list here and in the bot profile below)
+`/start` and `/help` reply with different texts. Both are plain text (no
 `parse_mode`). `/start` is one line that points to `/help`, and `/help` holds the usage steps
 and limits. The 50 MB cap and the 15-minute expiry in `/help` must match
 `MAX_HOSTED_FILE_BYTES` and `SELECTION_SECONDS`.
 
-`/start`: "Send me one public YouTube, YouTube Music, LinkedIn, or Instagram link and I'll send the file back.
+`/start`: "Send me one public YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and I'll send the file back.
 Details: /help"
 
 `/help`:
@@ -102,8 +103,8 @@ Details: /help"
 Send one public link and I'll send the media back unchanged.
 
 How to use:
-1. Paste one link here: a YouTube video, YouTube Music track, LinkedIn post, or Instagram post.
-2. For videos, tap Video, Video (no sound), or Audio only. Pictures and YouTube Music tracks are sent straight away.
+1. Paste one link here: a YouTube video, YouTube Music or SoundCloud track, LinkedIn post, or Instagram post.
+2. For videos, tap Video, Video (no sound), or Audio only. Pictures and music tracks are sent straight away.
 3. Wait for the file. Big videos can take a few minutes.
 
 Good to know:
@@ -120,11 +121,11 @@ with `setMyDescription` / `setMyShortDescription` only when Telegram's copy diff
 as a background task. A failure is logged by exception type only and never blocks polling.
 
 Description (≤512 characters, shown in an empty chat before `/start`): "Send one public
-YouTube, YouTube Music, LinkedIn, or Instagram link and get the media file back, unchanged. Files up to
+YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and get the media file back, unchanged. Files up to
 50 MB. Tap Start, then paste a link."
 
 Short description (≤120 characters, shown on the profile and when shared): "Public YouTube,
-YouTube Music, LinkedIn, and Instagram media, sent back unchanged."
+YouTube Music, SoundCloud, LinkedIn, and Instagram media, sent back unchanged."
 
 ## Amendments to 001 artifacts
 

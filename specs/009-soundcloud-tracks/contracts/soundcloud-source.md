@@ -48,9 +48,11 @@ The diagnostic event records `resolution` and `resolved_url` (query-free) throug
    - the protocol is `https`, or `http` with an `https://` URL (progressive); or
    - the protocol is `m3u8_native` with an `https://` URL (HLS).
 
-   The extension must be `m4a`, `mp4`, `opus`, `webm` or `mp3`.
+   The extension must be `m4a`, `mp4`, `opus`, `webm` or `mp3` for a progressive file, and `m4a`,
+   `mp4` or `mp3` for HLS: only fMP4 and MP3 playlists are joined.
 4. The original-file format (`format_id == "download"`) is always removed (FR-013), even if
-   it is ever offered anonymously. Previews (R2) are removed. If audio candidates existed and all were previews,
+   it is ever offered anonymously. Encrypted streams (`format_id` starting `hls-aes`) are removed.
+   Previews (R2) are removed. If audio candidates existed and all were previews,
    `preview_only` is raised. No candidates at all gives the existing `no_native_audio`.
 5. An HLS format is dropped when a progressive candidate has the same `acodec` and bitrate.
 6. An HLS size estimate is multiplied by 1.03, rounded up, and stays `estimated`.
@@ -67,7 +69,8 @@ The single choice is automatic.
 
 ## Segmented download (`YtDlpAdapter.download`, `transport_ref.protocol == "hls"`)
 
-1. `rate_control.acquire(platform, "media")`, once.
+1. `rate_control.acquire(platform, "media")` once for the download, and the transport's existing
+   per-request hook on every HTTP request (the playlist and each piece).
 2. `transport.fetch_metadata(playlist_url)`:
    - `403` or `410` raises `unavailable` with detail `expired_url`, so refresh runs once;
    - `429` raises `rate_limited`;

@@ -81,10 +81,10 @@ sending the track's full address.
 2. **Given** a short link that does not exist or does not redirect, **When** the user sends it,
    **Then** the bot explains that the link could not be opened and suggests sending the track's
    full address.
-3. **Given** a short link whose destination is not a SoundCloud track (another site, a profile,
-   a page), **When** the user sends it, **Then** the bot explains that the link does not lead to
+3. **Given** a short link whose destination is not a SoundCloud track (another site or a
+   non-track page), **When** the user sends it, **Then** the bot explains that the link does not lead to
    a supported track and offers no choices.
-4. **Given** a short link whose destination is a SoundCloud set or playlist, **When** the user
+4. **Given** a short link whose destination is a SoundCloud profile, set or playlist, **When** the user
    sends it, **Then** the bot gives the same one-item refusal as for the set's full address.
 
 ---

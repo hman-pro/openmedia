@@ -166,18 +166,18 @@ their refusal and no file.
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T016 [P] Add the live cases `soundcloud-track`, `soundcloud-short-link` and
+- [X] T016 [P] Add the live cases `soundcloud-track`, `soundcloud-short-link` and
   `soundcloud-preview` to `REQUIRED_CASES`, with an expected-refusal handling for the
   preview, in `tests/live/test_sources.py`. Update the `tests/unit/test_harness.py` count.
   Add the cases to the private manifest outside Git.
-- [ ] T017 [P] Add a SoundCloud audio case to `tests/e2e/`: it asserts the reply is an audio
+- [X] T017 [P] Add a SoundCloud audio case to `tests/e2e/`: it asserts the reply is an audio
   message with title, performer and duration. The link comes from the private manifest's
   `e2e_cases`.
-- [ ] T018 [P] Update the docs:
+- [X] T018 [P] Update the docs:
   - `README.md` supported sources and behaviour;
   - `deploy/README.md` if it lists sources;
   - the bot `/help` text if it names platforms (`src/openmedia/bot.py`, with its tests).
-- [ ] T019 Run the full controlled suite, `uv build`, the live matrix and the e2e suite
+- [X] T019 Run the full controlled suite, `uv build`, the live matrix and the e2e suite
   against the dev bot. Record the results in `specs/009-soundcloud-tracks/validation.md`,
   including the received audio type, bytes compared with the native joined pieces, and the
   iPhone check.

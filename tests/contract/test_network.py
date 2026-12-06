@@ -385,3 +385,21 @@ def test_download_pieces_refuses_an_existing_destination_and_empty_input(tmp_pat
     assert existing.read_bytes() == b"old"
     with pytest.raises(ValueError):
         transport.download_pieces([], tmp_path / "other.m4a", output_limit=100, workspace_limit=200)
+
+
+def test_download_pieces_removes_the_partial_file_when_the_deadline_passes_between_pieces(tmp_path, monkeypatch):
+    pieces = {f"https://media.example/p{i}": bytes(4) for i in range(3)}
+    transport = GuardedHTTPTransport()
+    requested = _piece_source(monkeypatch, transport, pieces)
+    serve = transport._open
+
+    def open_(url, **kwargs):
+        if url.endswith("p2"):
+            raise TimeoutError("deadline passed")  # what _open raises once the deadline has passed
+        return serve(url, **kwargs)
+
+    monkeypatch.setattr(transport, "_open", open_)
+    with pytest.raises(TimeoutError):
+        transport.download_pieces(list(pieces), tmp_path / "selected.m4a", output_limit=100, workspace_limit=200)
+    assert requested == list(pieces)[:2]
+    assert not list(tmp_path.iterdir())

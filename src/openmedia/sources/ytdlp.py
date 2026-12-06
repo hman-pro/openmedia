@@ -61,6 +61,8 @@ YTDLP_OPTIONS: Mapping[str, Any] = {
 SOUNDCLOUD_PROTOCOLS = frozenset({"https", "http", "m3u8_native"})
 AUDIO_EXTENSIONS = frozenset({"mp4", "webm", "m4a", "opus"})
 SOUNDCLOUD_EXTENSIONS = AUDIO_EXTENSIONS | {"mp3"}
+# Only fMP4 and MP3 playlists may be joined piece by piece (CLAUDE.md, 009 R1).
+SOUNDCLOUD_HLS_EXTENSIONS = frozenset({"m4a", "mp4", "mp3"})
 HLS_SIZE_MARGIN = 1.03
 
 _EXTRACTOR_PLATFORM = {
@@ -199,8 +201,12 @@ def _is_preview(item: Mapping[str, Any]) -> bool:
 
 
 def _soundcloud_candidates(candidates: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-    """Drop the login-only original, previews, and HLS copies of a progressive file."""
-    candidates = [item for item in candidates if item.get("format_id") != "download"]
+    """Drop the login-only original, encrypted streams, previews, and HLS copies of a progressive file."""
+    candidates = [
+        item
+        for item in candidates
+        if item.get("format_id") != "download" and not str(item.get("format_id", "")).startswith("hls-aes")
+    ]
     full = [item for item in candidates if not _is_preview(item)]
     if candidates and not full:
         raise SourceAdapterError(ErrorCategory.PREVIEW_ONLY, stage="inspection")
@@ -332,8 +338,10 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         extension = str(item.get("ext") or "").lower()
         if extension not in (SOUNDCLOUD_EXTENSIONS if soundcloud else AUDIO_EXTENSIONS):
             continue
-        size, size_kind = _size(item)
         hls = item.get("protocol") == "m3u8_native"
+        if hls and extension not in SOUNDCLOUD_HLS_EXTENSIONS:
+            continue
+        size, size_kind = _size(item)
         if hls and size is not None and size_kind is SizeKind.ESTIMATED:
             # Per-piece boxes make the joined file about 1% larger than the bitrate estimate.
             size = math.ceil(size * HLS_SIZE_MARGIN)

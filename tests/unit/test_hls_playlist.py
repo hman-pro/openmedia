@@ -63,9 +63,13 @@ def _refused(text: str) -> None:
         lambda t: t.replace("segment-1.m4s", "segment-1.m4s" + "x" * 4100),
         lambda t: t.replace("segment-1.m4s?expires=1", "https://user:pw@playback.example.invalid/s.m4s"),
         lambda t: "#EXTM3U\n#EXT-X-ENDLIST\n",
+        lambda t: t.replace("#EXT-X-VERSION:7", "#EXT-X-KEY:METHOD=AES-128,METHOD=NONE"),
+        lambda t: t.replace("segment-1.m4s?expires=1", "segment-1.m4s?expires=1#frag"),
+        lambda t: t.replace("segment-1.m4s?expires=1", "https://playback.example.invalid:8443/s.m4s"),
     ],
     ids=["no-extm3u", "no-endlist", "master", "aes", "sample-aes", "discontinuity", "byterange", "two-maps",
-         "late-map", "map-byterange", "map-no-uri", "http-segment", "long-uri", "credentials", "no-segments"],
+         "late-map", "map-byterange", "map-no-uri", "http-segment", "long-uri", "credentials", "no-segments",
+         "repeated-attribute", "fragment", "other-port"],
 )
 def test_refuses_playlists_outside_the_rule(mutate) -> None:
     _refused(mutate(FMP4))
@@ -76,3 +80,8 @@ def test_refuses_more_than_the_segment_bound() -> None:
     _refused(f"#EXTM3U\n{body}#EXT-X-ENDLIST\n")
     body = "".join(f"#EXTINF:1,\ns{i}.m4s\n" for i in range(MAX_SEGMENTS))
     assert len(parse_media_playlist(f"#EXTM3U\n{body}#EXT-X-ENDLIST\n", BASE).segment_urls) == MAX_SEGMENTS
+
+
+def test_accepts_an_explicit_default_https_port() -> None:
+    playlist = parse_media_playlist(FMP4.replace("segment-1.m4s?expires=1", "https://playback.example.invalid:443/s.m4s"), BASE)
+    assert playlist.segment_urls[-1] == "https://playback.example.invalid:443/s.m4s"

@@ -43,6 +43,8 @@ _SOUNDCLOUD_RESERVED = frozenset({
 _SOUNDCLOUD_COLLECTIONS = frozenset({
     "sets", "albums", "tracks", "popular-tracks", "reposts", "likes", "spotlight", "toptracks",
 })
+# Profile pages that are neither tracks nor media collections.
+_SOUNDCLOUD_PROFILE_PAGES = frozenset({"comments", "followers", "following"})
 _LINKEDIN_UNTYPED_POST_SLUG = re.compile(r"^[^/?#\s]+?-(?P<id>\d{8,32})(?:-[A-Za-z0-9_-]{1,32})?$")
 SUPPORTED_HOSTS = frozenset(
     {
@@ -261,7 +263,7 @@ def _soundcloud_route(segments: list[str]) -> SourceRoute:
         raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
     if track.lower() in _SOUNDCLOUD_COLLECTIONS:
         raise SourceAdapterError(ErrorCategory.UNSUPPORTED_COLLECTION, stage="input")
-    if not _SOUNDCLOUD_SLUG.fullmatch(track) or len(segments) > 3:
+    if track.lower() in _SOUNDCLOUD_PROFILE_PAGES or not _SOUNDCLOUD_SLUG.fullmatch(track) or len(segments) > 3:
         raise SourceAdapterError(ErrorCategory.UNSUPPORTED_URL, stage="input")
     media_id = f"{artist.lower()}/{track.lower()}"
     if len(segments) == 3:

@@ -35,7 +35,11 @@ def _refuse() -> SourceAdapterError:
 
 
 def _attributes(value: str) -> dict[str, str]:
-    return {key: raw.strip('"') for key, raw in _ATTRIBUTE.findall(value)}
+    pairs = _ATTRIBUTE.findall(value)
+    attributes = {key: raw.strip('"') for key, raw in pairs}
+    if len(attributes) != len(pairs):  # a repeated attribute is ambiguous, e.g. two METHODs
+        raise _refuse()
+    return attributes
 
 
 def _absolute(uri: str, base_url: str) -> str:
@@ -44,10 +48,12 @@ def _absolute(uri: str, base_url: str) -> str:
     absolute = urljoin(base_url, uri)
     try:
         parts = urlsplit(absolute)
-        parts.port  # noqa: B018 - raises on a malformed port
+        port = parts.port
     except ValueError:
         raise _refuse() from None
     if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None:
+        raise _refuse()
+    if port not in (None, 443) or parts.fragment:
         raise _refuse()
     if len(absolute) > MAX_URI_LENGTH:
         raise _refuse()

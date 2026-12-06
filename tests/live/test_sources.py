@@ -8,7 +8,7 @@ import pytest
 from openmedia.choices import choose
 from openmedia.models import MediaKind
 from openmedia.network import GuardedHTTPTransport, validate_owned_file
-from openmedia.sources import DownloadInput, InspectInput, SourceRouter, recognize_source_url
+from openmedia.sources import DownloadInput, InspectInput, SourceAdapterError, SourceRouter, recognize_source_url
 
 
 class LiveRateControl:
@@ -55,6 +55,9 @@ REQUIRED_CASES = (
     "youtube-music",
     "youtube-music-context",
     "youtube-video",
+    "soundcloud-track",  # 009: an HLS AAC track joined from its own pieces
+    "soundcloud-short-link",  # 009: an on.soundcloud.com app share link
+    "soundcloud-preview",  # 009: a preview-only track, refused as preview_only
     "instagram-video",
     "instagram-image",
 )
@@ -81,6 +84,14 @@ def test_required_source_case(
     transport = GuardedHTTPTransport()
     work = tmp_path.resolve() / "work"  # macOS temp paths sit under the /var symlink
     work.mkdir()
+    refusal = case.get("expected_refusal")
+    if refusal is not None:
+        with pytest.raises(SourceAdapterError) as caught:
+            router.inspect(InspectInput(source_url=route.canonical_url, request_id=f"{index + 1:032x}",
+                work_directory=work, deadline=time.monotonic() + 60), transport=transport, rate_control=rate)
+        assert caught.value.category == refusal
+        print(f"{case_id}: refused as {caught.value.category}")
+        return
     inspected = router.inspect(
         InspectInput(
             source_url=route.canonical_url,
@@ -95,7 +106,13 @@ def test_required_source_case(
     assert inspected.metadata.media_kind == str(case["expected_type"])
     selectable = [option for option in inspected.options if option.availability == "selectable"]
     assert selectable, f"{case_id} exposed no selectable native option"
-    if case_id.startswith("youtube-music"):
+    if case_id.startswith("soundcloud"):
+        assert inspected.metadata.media_kind is MediaKind.AUDIO and inspected.metadata.platform == "soundcloud"
+        choices = choose(inspected.options, media_kind=MediaKind.AUDIO, max_file_bytes=50_000_000)
+        assert choices.automatic and len(choices.options) == 1 and not choices.missing
+        option = choices.options[0]
+        assert option.media_type == "audio"
+    elif case_id.startswith("youtube-music"):
         assert inspected.metadata.media_kind is MediaKind.AUDIO
         assert inspected.metadata.platform == "youtube"
         assert inspected.metadata.canonical_url == route.canonical_url

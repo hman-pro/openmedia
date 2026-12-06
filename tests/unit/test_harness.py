@@ -83,6 +83,9 @@ class TestLiveSourceMatrix:
         "linkedin-image",
         "linkedin-short-video",
         "linkedin-hyphen-code",
+        "soundcloud-track",
+        "soundcloud-short-link",
+        "soundcloud-preview",
         "instagram-video",
         "instagram-image",
     }
