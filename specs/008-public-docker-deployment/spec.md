@@ -259,7 +259,8 @@ and an intentional stop; review the resulting release validation record.
 - **FR-011**: Operators MUST be able to download and locally validate a candidate
   without polling or stopping the running bot. Failed download or validation MUST
   leave the current service running. Local validation MUST NOT imply remote token validity.
-- **FR-012**: Updates MUST be operator initiated. The update procedure MUST record
+- **FR-012**: Updates MUST be operator initiated, except through the opt-in automatic updater
+  of [feature 010](../010-automatic-updates/spec.md), which follows the same order. The update procedure MUST record
   the current digest, stop the current bot before candidate polling starts, and wait
   for candidate health using a documented finite timeout. A failed or timed-out
   candidate MUST be stopped, and explicit rollback instructions MUST be provided.
@@ -371,12 +372,12 @@ Incomplete artifacts are never advertised as accepted releases.
   and provide outbound access to the registry, Telegram, and supported media sources.
   Host administration and recovery remain operator responsibilities.
 - Confirmed delivery constraints from the proposal are GitHub Actions publication to
-  public GHCR, standard Docker Engine and Compose, file-based secrets, manual updates,
-  and brief downtime. Workflow actions use full commit SHA pins. Planning will define
+  public GHCR, standard Docker Engine and Compose, file-based secrets, manual updates
+  (feature 010 later added opt-in automatic updates with rollback), and brief downtime. Workflow actions use full commit SHA pins. Planning will define
   the workflow layout, commands, health-wait timeout, verification procedure, and
   validation matrix without reopening those confirmed choices.
 - A single polling application remains the deployment unit. Managed hosting, automatic
-  updates, multiple replicas, zero-downtime handover, orchestration services, new inbound
+  updates (since added as an opt-in host updater by [feature 010](../010-automatic-updates/spec.md)), multiple replicas, zero-downtime handover, orchestration services, new inbound
   interfaces, databases, and durable request/media storage are outside scope.
 - Existing [runtime](../001-media-download/contracts/runtime.md),
   [diagnostic logging](../002-file-logging/contracts/diagnostic-log.md), and features

@@ -95,7 +95,7 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 - [X] T015 [P] Token and chat-ID redaction sweep test: run every engine path with a sentinel token
   and chat ID; assert neither appears in captured stdout/stderr, state file, exceptions, or
   message texts (chat ID only as the send target).
-- [ ] T016 [P] Docs: `deploy/README.md` "Automatic updates" section (install, chat test, status,
+- [X] T016 [P] Docs: `deploy/README.md` "Automatic updates" section (install, chat test, status,
   pause/resume, clear, journal, remove); pause/resume steps in the manual update, rollback,
   rotation, migration and removal procedures; correct `:23` and `:417`. Amend 008 `spec.md`
   (FR-012, Assumptions) and `follow-up.md`; add a "Automatic updates (010)" section to
