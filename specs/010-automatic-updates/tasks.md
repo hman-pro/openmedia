@@ -100,7 +100,7 @@ implement. Network and Docker stay out of controlled tests (fakes only).
   rotation, migration and removal procedures; correct `:23` and `:417`. Amend 008 `spec.md`
   (FR-012, Assumptions) and `follow-up.md`; add a "Automatic updates (010)" section to
   `CLAUDE.md`; README overview mention.
-- [ ] T017 Run the full controlled suite and `uv build`. VM acceptance per quickstart (all
+- [X] T017 Run the full controlled suite and `uv build`. VM acceptance per quickstart (all
   steps). Record in `specs/010-automatic-updates/validation.md`.
 - [ ] T018 Code review: a fresh reviewer reads the diff against the spec and contracts. Fix
   findings, re-run suites, push, open the PR and watch CI.
