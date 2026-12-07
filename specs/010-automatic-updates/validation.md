@@ -97,5 +97,5 @@ at `61f36c8` (the merge of PR #3).
 
 - A real delivery through the production bot on preview.10 (YouTube and SoundCloud) has not
   yet been recorded.
-- Only the arm64 VM was exercised; the updater is architecture-independent stdlib Python and
-  pulls the same multi-architecture index.
+- Exercised on the arm64 VM (all scenarios) and on x86_64 production (install and one
+  update); rollback was not exercised on production.
