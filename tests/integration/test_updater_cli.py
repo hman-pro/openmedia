@@ -75,6 +75,25 @@ def test_clear_attention_resumes_from_what_runs(tmp_path):
     assert state["manual_attention"] is None and state["attempt"] is None and state["paused"] is None
 
 
+def test_a_refused_clear_attention_keeps_the_flag(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+    world.docker.health[image(10)] = lambda e: "starting"
+    world.docker.running_fn[image(9)] = lambda e: e > 3000
+    assert world.engine.run() == "manual_attention"
+    assert cli(world, "clear-attention") == 2
+    assert world.state()["manual_attention"] is not None
+    calls = len(world.docker.calls)
+    assert world.engine.run() == "manual_attention"
+    assert len(world.docker.calls) == calls
+
+
+def test_resume_never_sends_messages_or_marks_the_running_release(tmp_path):
+    world = make_world(tmp_path, releases=[8, 9], left=False)
+    world.verifier.verdicts[tag(9)] = ["signature"]
+    assert cli(world, "resume") == 2
+    assert world.messages() == [] and world.state()["rejected"] == {}
+
+
 def test_install_check_adopts_the_running_release_and_sends_the_test_message(tmp_path, capsys):
     world = make_world(tmp_path, releases=[9, 10], left=False)
     state = world.store.load()
@@ -158,7 +177,7 @@ def test_the_timer_checks_after_boot_and_every_thirty_minutes():
     timer.read(ROOT / "deploy/updater/openmedia-updater.timer")
     assert timer["Timer"]["OnBootSec"] == "3min"
     assert timer["Timer"]["OnUnitActiveSec"] == "30min"
-    assert timer["Timer"]["Persistent"] == "true"
+    assert "Persistent" not in timer["Timer"]  # only meaningful with OnCalendar=
     assert timer["Install"]["WantedBy"] == "timers.target"
 
 
@@ -167,7 +186,8 @@ def test_the_service_is_a_long_enough_isolated_oneshot():
     service.read(ROOT / "deploy/updater/openmedia-updater.service")
     section = service["Service"]
     assert section["Type"] == "oneshot"
-    assert section["TimeoutStartSec"] == "3h"
+    assert section["TimeoutStartSec"] == "6h"
+    assert "Requires" not in service["Unit"] and "docker.service" in service["Unit"]["Wants"]
     assert section["ExecStart"] == "/usr/bin/python3 -I /opt/openmedia/updater/run.py run"
     assert section["Environment"] == "HOME=/var/lib/openmedia-updater/home"
     assert section["NoNewPrivileges"] == "yes" and section["UMask"] == "0077"

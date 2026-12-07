@@ -245,19 +245,25 @@ def test_image_only_verify_rejects_a_wrong_selection(signed_boundary):
                              manifest['source_revision'], release.default_policy())
 
 
-@pytest.mark.parametrize('fault,code', [('content', 3), ('signature', 4)])
+@pytest.mark.parametrize('fault,code', [('content', 3), ('signature', 4), ('wrong-gh', 5), ('missing-gh', 5)])
 def test_image_only_verify_exit_codes_separate_content_from_signature(signed_boundary, monkeypatch, tmp_path, fault, code):
     import json, subprocess
     root, manifest, calls = signed_boundary
     _drop_source_parts(root)
     if fault == 'content':
         (root / 'release-index.json').write_bytes((root / 'release-index.json').read_bytes() + b' ')
-    else:
+    elif fault == 'signature':
         def failing(command, **kwargs):
             if command[:3] == ['gh', 'attestation', 'verify']:
                 raise subprocess.CalledProcessError(1, command)
             return 'gh version 2.103.3 (2026-10-27)\n'
         monkeypatch.setattr(release, 'run', failing)
+    elif fault == 'wrong-gh':
+        monkeypatch.setattr(release, 'run', lambda command, **kwargs: 'gh version 2.0.0 (2020-01-01)\n')
+    else:
+        def missing(command, **kwargs):
+            raise FileNotFoundError(2, 'No such file', 'gh')
+        monkeypatch.setattr(release, 'run', missing)
     policy = tmp_path / 'policy.json'
     policy.write_text(json.dumps(release.default_policy()))
     monkeypatch.setattr(sys, 'argv', ['validate_release.py', 'verify-image', '--directory', str(root),

@@ -26,7 +26,8 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I /opt/openmedia/updater/run.py run
-TimeoutStartSec=3h
+TimeoutStartSec=6h
+Environment=HOME=/var/lib/openmedia-updater/home
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -39,7 +40,6 @@ ProtectHome=yes
 OnBootSec=3min
 OnUnitActiveSec=30min
 RandomizedDelaySec=5min
-Persistent=true
 
 [Install]
 WantedBy=timers.target
@@ -73,7 +73,7 @@ Arguments are never echoed with the token or chat ID.
 | `rejected` | `OpenMedia rejected <version>: <reason>. It will not be installed.` |
 | `failed_check` | `OpenMedia did not install <version>: <reason>. The running version was not stopped.` |
 | `paused` | `OpenMedia updater paused: <reason>. Run "openmedia-updater resume" when done.` |
-| `manual_attention` | `OpenMedia needs manual attention: <old> did not stay running after rolling back from <new>. Updates are stopped.` |
+| `manual_attention` | `OpenMedia needs manual attention: <reason> while rolling back from <new> to <old>. Updates are stopped.` (reason, for example `<old> did not stay running`, `<new> could not be stopped`, `<old> is not available`) |
 | `fetch_failing` | `OpenMedia could not fetch or verify <version> for 6 checks in a row. It keeps trying.`, or, when the release list itself cannot be fetched, `OpenMedia could not check for releases for 6 checks in a row. It keeps trying.` |
 
 Reasons are fixed phrases (`not healthy within 180 seconds`, `stopped during the watch`,

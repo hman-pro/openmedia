@@ -49,4 +49,5 @@ class Verifier:
             return CONTENT
         if code == 4:
             return SIGNATURE
+        # 5 (local verifier setup unusable) and anything unexpected: retried at the next check.
         return ERROR

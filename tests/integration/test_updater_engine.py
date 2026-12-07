@@ -301,8 +301,8 @@ def test_a_previous_version_that_keeps_crashing_needs_manual_attention(tmp_path)
     world.docker.restarts[image(9)] = lambda e: int(e // 60) if e < 3000 else 0
     assert world.engine.run() == "manual_attention"
     assert world.state()["manual_attention"] is not None
-    assert world.messages()[-1] == ("OpenMedia needs manual attention: v0.1.0-preview.9 did not stay running after "
-                                    "rolling back from v0.1.0-preview.11. Updates are stopped.")
+    assert world.messages()[-1] == ("OpenMedia needs manual attention: v0.1.0-preview.9 did not stay running while "
+                                    "rolling back from v0.1.0-preview.11 to v0.1.0-preview.9. Updates are stopped.")
     calls = len(world.docker.calls)
     assert world.engine.run() == "manual_attention"
     assert len(world.docker.calls) == calls
@@ -428,6 +428,47 @@ def test_a_second_run_while_one_holds_the_lock_does_nothing(tmp_path):
         assert held
         assert world.engine.run() == "busy"
     assert mutating(world) == []
+
+
+def test_an_operator_change_while_preparing_is_respected(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+
+    def on_call(argv):
+        if argv[:2] == ["docker", "compose"] and argv[8] == "run":
+            world.docker.container.running = False   # the operator stops the bot meanwhile
+    world.docker.on_call = on_call
+    assert world.engine.run() == "paused"
+    assert not any(c[8] in ("stop", "up") for c in mutating(world))
+    assert world.state()["attempt"] is None
+
+
+def test_a_single_docker_hiccup_during_the_watch_is_not_a_failure(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+
+    def on_call(argv):
+        if argv[:2] == ["docker", "compose"] and argv[8] == "up":
+            world.docker.inspect_failures = 0
+            world.clock.sleep(0)
+    world.docker.on_call = on_call
+    original = world.engine._watch
+
+    def watch(base):
+        world.docker.inspect_failures = 2
+        return original(base)
+    world.engine._watch = watch
+    assert world.engine.run() == "updated"
+
+
+def test_a_crashing_candidate_stays_a_failure_after_repeated_unknown_answers(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+    original = world.engine._watch
+
+    def watch(base):
+        world.docker.inspect_failures = 3
+        return original(base)
+    world.engine._watch = watch
+    assert world.engine.run() == "rolled_back"
+    assert world.state()["failed"][tag(10)]["reason"] == "stopped during the watch"
 
 
 def test_healthy_after_helper_is_monotonic():

@@ -4,8 +4,8 @@
 
 - **Decision**: A host Python stdlib program run by a systemd `Type=oneshot` service and timer.
 - **Rationale**: Docker control is root-equivalent; on the host it adds nothing the operator's
-  manual procedure does not already use. systemd is present on every supported host, persists
-  timers across reboots (`Persistent=true`) and prevents overlapping runs of one unit.
+  manual procedure does not already use. systemd is present on every supported host, runs a check
+  soon after boot (`OnBootSec`) and prevents overlapping runs of one unit.
 - **Alternatives**: Watchtower/Diun (tag-following, no Sigstore identity check, no last-digest
   rollback, extra long-running container with the Docker socket); updater in the bot container
   (breaks 008 hardening); GitHub Actions push (inbound access plus stored credentials, contradicts
@@ -78,7 +78,7 @@ A release with 2 counted interruptions is marked failed. Outage aborts and the 2
 count. Rolling back after an interrupted watch costs one extra short downtime but needs no
 judgement about a half-watched candidate; the candidate is retried at the next check.
 
-Because systemd timers with `OnBootSec=3min` and `Persistent=true` run soon after boot, a bot left
+Because the timer's `OnBootSec=3min` runs a check soon after boot, a bot left
 stopped by an interrupted swap is restored within minutes. A container stopped by the operator is
 distinguished by the absence of an attempt record.
 

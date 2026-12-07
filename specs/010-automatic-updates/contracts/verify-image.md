@@ -32,6 +32,7 @@ Same arguments and policy validation as `verify`.
 | 0 | verified |
 | 2 | usage error (argument parsing) |
 | 3 | policy, local content, identity or attestation-claim mismatch (`ReleaseError`, unreadable files) |
-| 4 | a `gh attestation verify` or `gh --version` command failed (signature failure or network) |
+| 4 | a `gh attestation verify` command failed (signature failure or network) |
+| 5 | the local verifier setup is unusable: unreadable policy, missing `gh`, wrong `gh` version (checked before any release content) |
 
 The full `verify` command is unchanged and remains the manual acceptance check.

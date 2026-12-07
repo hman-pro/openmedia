@@ -42,7 +42,12 @@ def load_config(path: Path) -> dict:
     return {"chat_id": value["chat_id"], "deploy_dir": deploy_dir}
 
 
-def build(install_dir: Path, state_dir: Path, out=print) -> Engine:
+def journal_line(line: str) -> None:
+    """One flushed stdout line per event: journald otherwise sees nothing until the run ends."""
+    print(line, flush=True)
+
+
+def build(install_dir: Path, state_dir: Path, out=journal_line) -> Engine:
     config = load_config(install_dir / "config.json")
     deployment = Deployment(config["deploy_dir"])
     store = Store(state_dir)
@@ -133,6 +138,9 @@ def main(argv: list[str] | None = None, *, install_dir: Path = INSTALL_DIR, stat
                     engine._pause("operator", notify=False)
                 engine.store.clear_pause_request()
                 print("Paused.")
+                if engine.state["attempt"] is not None:
+                    print("An interrupted update is recorded and will not be finished while paused; the bot may "
+                          "be stopped. Finish with the guide's rollback procedure, then resume.")
                 return 0
             code = _locked_update(engine, args.wait, do_pause)
             if code == 3:
@@ -140,10 +148,11 @@ def main(argv: list[str] | None = None, *, install_dir: Path = INSTALL_DIR, stat
             return code
         if args.command in ("resume", "clear-attention"):
             def do_resume() -> int:
-                if args.command == "clear-attention":
+                ok, detail = engine.adopt()
+                if ok and args.command == "clear-attention":
+                    # Cleared only together with a successful adopt (never on a refusal).
                     engine.state["manual_attention"] = None
                     engine._save()
-                ok, detail = engine.adopt()
                 print(("Resumed from " if ok else "Not resumed: ") + detail + ".")
                 return 0 if ok else 2
             return _locked_update(engine, 30, do_resume)

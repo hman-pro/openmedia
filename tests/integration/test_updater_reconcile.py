@@ -89,10 +89,32 @@ def test_an_interrupted_persist_is_completed(tmp_path):
     assert world.messages() == ["OpenMedia updated from v0.1.0-preview.9 to v0.1.0-preview.10."]
 
 
-def test_reconciling_never_leaves_two_containers_or_none(tmp_path):
+@pytest.mark.parametrize("phase,running", [("swapping", None), ("watching", image(10)), ("persisting", image(10))])
+def test_reconciling_ends_with_exactly_one_running_bot(tmp_path, phase, running):
+    # FakeDocker refuses any start while a service container runs (two pollers).
     world = make_world(tmp_path, releases=[9, 10])
-    interrupted(world, "watching", running=image(10))
+    interrupted(world, phase, running=running)
     world.engine.run()
-    stops = [i for i, c in enumerate(world.docker.calls) if c[:2] == ["docker", "compose"] and c[8] == "stop"]
-    ups = [i for i, c in enumerate(world.docker.calls) if c[:2] == ["docker", "compose"] and c[8] == "up"]
-    assert stops and ups and stops[0] < ups[0]
+    assert world.docker.container is not None and world.docker._state()[0]
+    assert world.docker.container.image == world.selected()
+
+
+def test_an_interrupted_persist_with_the_candidate_down_rolls_back(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+    interrupted(world, "persisting", running=image(10))
+    world.docker.container.running = False
+    assert world.engine.run() == "reconciled:rolled_back"
+    assert world.selected() == image(9) and world.docker.container.image == image(9)
+    assert world.state()["interruptions"] == {tag(10): 1}
+
+
+def test_an_interrupted_attempt_is_not_finished_while_paused(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+    interrupted(world, "swapping")
+    state = world.store.load()
+    state["paused"] = {"reason": "operator", "since": "x"}
+    world.store.save(state)
+    calls = len(world.docker.calls)
+    assert world.engine.run() == "paused"
+    assert len(world.docker.calls) == calls
+    assert world.state()["attempt"] is not None

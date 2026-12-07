@@ -492,6 +492,20 @@ def promotion(record, image):
     return imported
 
 
+def verifier_environment(policy_path):
+    """Check the local verifier setup before any release content is read: an unreadable policy
+    or a missing/wrong ``gh`` is a fault of this host (exit 5), not of the release."""
+    try:
+        policy = read_json(policy_path); validate_policy(policy)
+        with tempfile.TemporaryDirectory(prefix='openmedia-verify-') as temporary:
+            output = run(['gh', '--version'], env=anonymous_environment(os.environ, temporary))
+        require(output.startswith('gh version ' + policy['gh_version'] + ' '), 'Incorrect GitHub CLI version')
+    except (ReleaseError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print('Release check failed: verify-image; the local verifier setup is unusable', file=sys.stderr)
+        raise SystemExit(5) from None
+    return policy
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest='command', required=True)
@@ -509,7 +523,8 @@ def main():
         elif args.command == 'assemble':
             validate_manifest(read_json(args.directory / 'release-manifest.json')); validate_bundle(args.directory); emit_checksums(args.directory)
         elif args.command == 'verify': verify(args.directory, args.image, args.version, args.source_revision, read_json(args.policy))
-        elif args.command == 'verify-image': verify_image(args.directory, args.image, args.version, args.source_revision, read_json(args.policy))
+        elif args.command == 'verify-image':
+            verify_image(args.directory, args.image, args.version, args.source_revision, verifier_environment(args.policy))
         elif args.command == 'promotion': promotion(read_json(args.record), args.image)
         elif args.command == 'authorize': authorize_publication(read_json(args.context))
         elif args.command == 'config': print(image_config(args.image)[0]); return

@@ -153,7 +153,7 @@ is imported by tests via `sys.path`, the way `scripts/release` is today. It has 
     `manual_attention`. Persist previous selection, confirm running = selected, record `left`,
     mark candidate failed (or count an interruption), message, clear attempt.
 
-The oneshot runs until the attempt ends (at most about 2 h 20 min); the timer cannot start a
+The oneshot runs until the attempt ends (at most about 5 h, `TimeoutStartSec=6h`); the timer cannot start a
 second run while it is active.
 
 ### Interfaces reused from 008

@@ -173,6 +173,9 @@ class Engine:
             if self.state["manual_attention"] is not None:
                 # Nothing runs until the operator clears it, not even reconciliation (FR-016).
                 outcome = "manual_attention"
+            elif self.state["attempt"] is not None and self.state["paused"] is not None:
+                # The operator paused after an interruption and is finishing by hand (FR-018).
+                outcome = "paused"
             elif self.state["attempt"] is not None and not dry_run:
                 # Restore a known state first; the candidate gets its next try at the next check.
                 outcome = "reconciled:" + self._reconcile()
@@ -224,6 +227,10 @@ class Engine:
             return "paused"
         if not self.telegram.probe():
             return "telegram_unreachable"
+        # Preparing can take minutes; the operator may have changed the server meanwhile.
+        ownership = self._ownership(left["image"])
+        if ownership is not None:
+            return self._pause(ownership)
         self.state["attempt"] = {
             "phase": "swapping",
             "previous": dict(left),
@@ -328,13 +335,22 @@ class Engine:
         reachable_since: float | None = None
         last: float | None = None
         not_running = 0
+        unknown = 0
         while True:
             now = self.clock.now()
             if now - attempt["started_at"] >= WATCH_CAP:
                 return self._rollback(CAP, kind="cap")
             reachable = self.telegram.probe()
             container = self.deployment.current()
-            if container is None or container.image != candidate:
+            if container is None:
+                # Docker did not answer or the container is gone; decide only on repetition.
+                unknown += 1
+                if unknown >= NOT_RUNNING_POLLS:
+                    return self._rollback(STOPPED_WATCH, kind="failed")
+                self.clock.sleep(POLL)
+                continue
+            unknown = 0
+            if container.image != candidate:
                 return self._rollback(STOPPED_WATCH, kind="failed")
             if container.restart_count > base_restarts:
                 return self._rollback(RESTARTED_WATCH, kind="failed")
@@ -365,6 +381,11 @@ class Engine:
         attempt["phase"] = "persisting"
         self._save()
         candidate = attempt["candidate"]
+        container = self.deployment.current()
+        if container is None or container.image != candidate["image"] or not container.running \
+                or container.health != "healthy":
+            # Only reachable after an interruption: the watched candidate is no longer healthy.
+            return self._rollback(INTERRUPTED, kind="interrupted")
         if not (self.deployment.persist(candidate["image"])
                 and self.deployment.confirm(candidate["image"], healthy=False)):
             return self._attention(f"the selection of {candidate['version']} could not be saved")
@@ -387,14 +408,11 @@ class Engine:
         self._save()
         self._log("manual_attention", reason=repr(reason))
         attempt = self.state["attempt"]
-        if attempt is not None:
-            text = (f"OpenMedia needs manual attention: {attempt['previous']['version']} did not stay "
-                    f"running after rolling back from {attempt['candidate']['version']}. Updates are stopped.")
-            if attempt["phase"] == "persisting":
-                text = f"OpenMedia needs manual attention: {reason}. Updates are stopped."
-        else:
-            text = f"OpenMedia needs manual attention: {reason}. Updates are stopped."
-        self._notify("manual_attention", text)
+        text = f"OpenMedia needs manual attention: {reason}"
+        if attempt is not None and attempt["phase"] == "rolling_back":
+            text += (f" while rolling back from {attempt['candidate']['version']} to "
+                     f"{attempt['previous']['version']}")
+        self._notify("manual_attention", text + ". Updates are stopped.")
         return "manual_attention"
 
     def _rollback(self, reason: str, *, kind: str) -> str:
@@ -434,9 +452,9 @@ class Engine:
                 elif now - start >= START_WAIT:
                     return False
             else:
-                if container is None or container.image != image:
+                if container is not None and container.image != image:
                     return False
-                if container.restart_count - base >= RESTART_LIMIT:
+                if container is not None and container.restart_count - base >= RESTART_LIMIT:
                     return False
                 not_running = 0 if running else not_running + 1
                 if not_running >= NOT_RUNNING_POLLS:
@@ -497,7 +515,11 @@ class Engine:
                 continue
             if manifest.image != image:
                 continue
-            prepared = self._prepare(release.tag, dry_run=True)
+            dry, self.dry = self.dry, True
+            try:
+                prepared = self._prepare(release.tag, dry_run=True)
+            finally:
+                self.dry = dry
             if isinstance(prepared, releases.Manifest) and prepared.image == image:
                 return {"version": release.tag, "image": image}
             return None

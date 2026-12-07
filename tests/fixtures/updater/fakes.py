@@ -74,6 +74,7 @@ class FakeDocker:
     envs: list = field(default_factory=list)
     counter: int = 0
     on_call: Callable[[list], None] | None = None
+    inspect_failures: int = 0
 
     def _selected(self) -> str:
         for line in self.env_file.read_text().splitlines():
@@ -120,6 +121,8 @@ class FakeDocker:
                     self.container.running = False
                 return 0, ""
             if args[:1] == ["up"]:
+                if self.container and self._state()[0]:
+                    raise AssertionError("two pollers: up while the service container is running")
                 if target in self.fail.get("start", ()) or target not in self.images:
                     return 1, ""
                 self.counter += 1
@@ -127,6 +130,9 @@ class FakeDocker:
                 return 0, ""
             raise AssertionError(f"unexpected compose call {args}")
         if argv[:2] == ["docker", "inspect"]:
+            if self.inspect_failures:
+                self.inspect_failures -= 1
+                return 125, ""
             if not self.container or argv[2] != self.container.id:
                 return 1, ""
             running, health, restarts = self._state()
