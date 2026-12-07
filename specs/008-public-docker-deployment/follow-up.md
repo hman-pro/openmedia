@@ -1,4 +1,4 @@
-# Resume feature 008 — updated 2026-12-06
+# Resume feature 008 — updated 2026-12-07
 
 Do not cancel running workflows. Check their actual status before acting on one.
 Never move or delete tags, overwrite a published image version, replace immutable
@@ -12,8 +12,10 @@ step below; this file is only the resume point.
   passed every update, rollback, failure, shutdown and migration case between
   preview.6 and preview.7. T065 (2026-11-26/27) passed every maintenance case on the
   production host by operator choice.
-- **Production:** preview.9 running and selected on the host since 2026-11-29 20:08 UTC;
-  e2e against production passed 20/20 (Instagram picture delivered). I001-SOURCES closed.
+- **Production:** preview.10 running and selected since 2026-12-07 16:11 UTC, installed by
+  the feature 010 updater on its first check (preview.9 kept as the rollback target; it
+  pruned preview.8/.7). Real YouTube and SoundCloud deliveries confirmed the same day.
+  Before that, preview.9 (2026-11-29) passed e2e 20/20 in production; I001-SOURCES closed.
 - **Ubuntu 24.04 amd64, 24.04 arm64 and 26.04 arm64** passed installation, update and
   rollback (every failure/interruption case except the migration-only IR/MRPE), shutdown and
   maintenance in fresh Lima VMs (2026-12-05; arm64 on the Mac, amd64 under KVM on the
@@ -27,8 +29,10 @@ step below; this file is only the resume point.
 ## Next steps
 
 0. Feature 010 (2026-12-07) adds an opt-in automatic updater (`deploy/updater/`, guide
-   "Automatic updates"). Once the operator installs it on the production host, new
-   releases install themselves; the manual update block remains for hosts without it.
+   "Automatic updates"). It is installed on the production host (2026-12-07), so new
+   releases install themselves there; run `sudo openmedia-updater pause` before any manual
+   work on that host and `resume` after. The manual update block remains for hosts
+   without the updater.
 
 1. Done 2026-11-28/29: preview.8 released (run 46175441630), production updated from
    preview.7 with guide block 09, and `tests/e2e` passed against production. Items 4, 5
@@ -125,7 +129,8 @@ step below; this file is only the resume point.
 | preview.6 | `d938409` | **Accepted**, run 45238239957; index `sha256:1a500b06…700f` |
 | preview.7 | `80c72fa` | **Accepted**, run 45687934499; index `sha256:8c27c75f…8cc6`; T064 run 2 and T065 passed; rollback target |
 | preview.8 | `3dde9fc` | **Accepted**, run 46175441630; index `sha256:f0bae20f…87b0`; production 2026-11-29; rollback target |
-| preview.9 | `423339c` | **Accepted**, run 46295681790; index `sha256:c1d09d6e…fe4b`; in production since 2026-11-29 20:08 UTC, production e2e 20 passed |
+| preview.9 | `423339c` | **Accepted**, run 46295681790; index `sha256:c1d09d6e…fe4b`; production 2026-11-29 to 2026-12-07, production e2e 20 passed; rollback target |
+| preview.10 | `1a1270f` | **Accepted**, run 47765507629; index `sha256:3974b842…fa72`; adds 009 SoundCloud; in production since 2026-12-07 16:11 UTC via the 010 updater |
 
 Release lessons that cost a version before:
 
@@ -151,8 +156,11 @@ Release lessons that cost a version before:
   Compose v5.8.0, sudo-rs. **Sudo is operator-only**: hand privileged steps to the
   operator; never ask for a password.
 - Deployment: root-owned `/opt/openmedia` (`compose.yaml`, `deploy.env` 0600 holding the
-  selected digest, `secrets/` with the token file). preview.9 running and selected
-  as of 2026-11-29 (runner `p9-update.sh`, staging `checkout.p9`, `blocks.p9`, `p9-assets`).
+  selected digest, `secrets/` with the token file). preview.10 running and selected
+  since 2026-12-07, set by the 010 updater (`journalctl -u openmedia-updater`; `status`,
+  `pause` and `resume` need sudo). The updater keeps only the running and previous
+  images. Last manual runner was `p9-update.sh` (staging `checkout.p9`, `blocks.p9`,
+  `p9-assets`).
 - `/opt/openmedia/migration` was deleted after T065's restore; the old recovery image is gone.
 - Acceptance staging: `~/openmedia-008-acceptance` (runner, guide blocks, release
   assets, logs). Run 1's runner is kept as `t064.run1.sh`.
@@ -171,4 +179,4 @@ Release lessons that cost a version before:
 
 ## Suggested first prompt
 
-"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.9 is in production; every supported host has passed; decide on stable promotion."
+"Continue feature 008 from `specs/008-public-docker-deployment/follow-up.md`: preview.10 is in production through the 010 updater; every supported host has passed; decide on stable promotion."
