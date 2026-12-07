@@ -92,10 +92,9 @@ at `61f36c8` (the merge of PR #3).
 | Update (US1) | check started 16:00:21 UTC; preview.10 verified 16:00:32; preview.9 stopped 16:00:47; preview.10 watching 16:01:09; selection saved 16:11:22; message "updated" sent and received by the operator; 0 container restarts |
 | Image cleanup | `pruned=2`: the preview.8 and preview.7 images were removed; preview.10 and preview.9 kept |
 | Next check | timer scheduled for 16:31 UTC |
+| Delivery after the update | a YouTube link returned a 10,450,274-byte file and a SoundCloud track a 4,221,762-byte audio message, both `confirmed`; the first SoundCloud delivery on production |
 
 ## Remaining limitations
 
-- A real delivery through the production bot on preview.10 (YouTube and SoundCloud) has not
-  yet been recorded.
 - Exercised on the arm64 VM (all scenarios) and on x86_64 production (install and one
   update); rollback was not exercised on production.
