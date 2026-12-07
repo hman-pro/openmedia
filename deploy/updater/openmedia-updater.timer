@@ -1,0 +1,13 @@
+# Checks shortly after every boot (restores a bot left stopped by an interrupted update) and
+# every 30 minutes. Persistent=true catches up on a check missed while the host was off.
+[Unit]
+Description=OpenMedia automatic update check schedule
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=30min
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

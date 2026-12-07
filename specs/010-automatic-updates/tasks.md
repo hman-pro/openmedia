@@ -10,7 +10,7 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 
 ## Phase 1: Setup
 
-- [ ] T001 Create `deploy/updater/` with the package skeleton (`openmedia_updater/__init__.py`,
+- [X] T001 Create `deploy/updater/` with the package skeleton (`openmedia_updater/__init__.py`,
   `__main__.py`), `run.py` launcher, and `tests/fixtures/updater/` with a `FakeDocker` (records
   Compose/inspect calls, scripted container states, restart counts, health sequences), a
   `FakeGitHub` (listing pages and asset bytes), a `FakeVerifier` and a `FakeTelegram`. Add a
@@ -18,22 +18,22 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 
 ## Phase 2: Foundational (blocks all stories)
 
-- [ ] T002 [P] `versions.py`: parse and order versions per data-model "Version"; tests in
+- [X] T002 [P] `versions.py`: parse and order versions per data-model "Version"; tests in
   `tests/unit/test_updater_versions.py` (preview.10 > preview.9, stable > preview, leading zeros
   and build metadata refused, `sources-` refused).
-- [ ] T003 [P] `state.py`: UpdaterState load/validate/atomic save (0600, same-dir replace,
+- [X] T003 [P] `state.py`: UpdaterState load/validate/atomic save (0600, same-dir replace,
   fsync), `flock` run lock, outbox truncation to 20, unknown schema refused; tests in
   `tests/unit/test_updater_state.py`.
-- [ ] T004 [P] `compose.py`: the `env -i` Compose wrapper, digest grammar, `inspect` (running,
+- [X] T004 [P] `compose.py`: the `env -i` Compose wrapper, digest grammar, `inspect` (running,
   health, restart count, `Config.Image`), `stop_selected`, `up_candidate` (wait 180),
   `up_previous` (no health-gated cleanup), `check_config`, `pull`, `persist_selected`
   (008 algorithm), `confirm_selection`, `prune_images`, deploy.env reader for
   `OPENMEDIA_IMAGE`/`OPENMEDIA_TOKEN_FILE`; tests in `tests/contract/test_updater_compose.py`
   with a fake runner asserting exact argv and the empty environment.
-- [ ] T005 [P] `telegram.py`: `probe()` (`getMe`) and `send(chat_id, text)`; token read from the
+- [X] T005 [P] `telegram.py`: `probe()` (`getMe`) and `send(chat_id, text)`; token read from the
   token file; fixed `TelegramError` kinds; no URL or token in exceptions, `repr` or logs; tests in
   `tests/contract/test_updater_telegram.py` with an injected opener.
-- [ ] T006 `validate_release.py verify-image` per contracts/verify-image.md, with exit codes 2/3/4
+- [X] T006 `validate_release.py verify-image` per contracts/verify-image.md, with exit codes 2/3/4
   for the new command; tests in `tests/contract/test_release_policy.py` using the signed-boundary
   fixture: verifies without source parts present, rejects tampered index/manifest/SBOM/
   inventory, rejects a source part rebound in `source-manifest.json`, makes the same gh calls as
@@ -43,15 +43,15 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 
 ## Phase 3: User Story 1 - A new release installs itself (P1) 🎯 MVP
 
-- [ ] T007 [US1] `releases.py`: anonymous listing, candidate filter (draft, immutable, title,
+- [X] T007 [US1] `releases.py`: anonymous listing, candidate filter (draft, immutable, title,
   tag shape, `sources-`), newest newer than `left`, skip failed/rejected; asset download with
   host allowlist, size limits and timeouts into a 0700 directory. Tests in
   `tests/contract/test_updater_releases.py`.
-- [ ] T008 [US1] `verify.py`: run the installed verifier as `python3 -I validate_release.py
+- [X] T008 [US1] `verify.py`: run the installed verifier as `python3 -I validate_release.py
   verify-image` with the pinned `gh` on PATH and `HOME` under the state dir; classify per research
   R4 (re-download once on exit 3, TUF CDN probe on exit 4). Tests in
   `tests/contract/test_updater_verify.py`.
-- [ ] T009 [US1] `engine.py` happy path: lock, flush outbox, ownership check, candidate, verify,
+- [X] T009 [US1] `engine.py` happy path: lock, flush outbox, ownership check, candidate, verify,
   config/pull/check-config, Telegram probe, attempt record before stopping, stop previous,
   start candidate, watch with accrual (injected clock and sleeper), persist, confirm, prune,
   "updated" message. Integration tests in `tests/integration/test_updater_engine.py`: nothing new
@@ -59,7 +59,7 @@ implement. Network and Docker stay out of controlled tests (fakes only).
   signature (one message, never installed, not retried), transient failures counted with one
   message at 6, Telegram unreachable before swap (nothing stopped), check-config failure (failed,
   bot untouched).
-- [ ] T010 [US1] `__main__.py` commands `run`, `run --dry-run`, `status`, `install-check`
+- [X] T010 [US1] `__main__.py` commands `run`, `run --dry-run`, `status`, `install-check`
   (deploy files, token file, running digest ↔ verified release sets `left`, test message,
   clears rejections). Tests in `tests/integration/test_updater_engine.py`.
 
@@ -67,12 +67,12 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 
 ## Phase 4: User Story 2 - Automatic rollback (P2)
 
-- [ ] T011 [US2] Engine rollback: failure during start wait (Telegram reachable) → failed;
+- [X] T011 [US2] Engine rollback: failure during start wait (Telegram reachable) → failed;
   outage during start wait → `outage`; crash/restart/unhealthy-after-120 s-reachable during the
   watch → failed; outage pauses accrual; 2 h cap; previous started without health-gated cleanup,
   left running when unhealthy; ≥3 restarts or not running in 180 s → `manual_attention`;
   selection persisted to previous; messages. Tests in `tests/integration/test_updater_engine.py`.
-- [ ] T012 [US2] Reconcile table (research R6) for `swapping`, `watching`, `rolling_back`,
+- [X] T012 [US2] Reconcile table (research R6) for `swapping`, `watching`, `rolling_back`,
   `persisting`; interruption counting with failure at 2. Tests in
   `tests/integration/test_updater_reconcile.py`, including "bot stopped by an interrupted swap is
   restored, not treated as an operator stop".
@@ -81,18 +81,18 @@ implement. Network and Docker stay out of controlled tests (fakes only).
 
 ## Phase 5: User Story 3 - The operator stays in control (P3)
 
-- [ ] T013 [US3] Ownership pause (stopped bot, different running digest, changed selection),
+- [X] T013 [US3] Ownership pause (stopped bot, different running digest, changed selection),
   `pause [--wait]` with `pause_requested` honoured at the pre-swap safe point, `resume` (refused
   unless running = selected and verified), `clear`, `clear-attention`, unknown-image starting
   state. Tests in `tests/integration/test_updater_engine.py`.
-- [ ] T014 [US3] `install.sh` (`install`, `upgrade`, `remove`) and the systemd units per
+- [X] T014 [US3] `install.sh` (`install`, `upgrade`, `remove`) and the systemd units per
   contracts/updater-cli.md; a controlled test that parses the units (timer values, oneshot,
   timeout, `HOME`) and checks `install.sh` with `bash -n` and for forbidden patterns (token
   echo, `set -x`).
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T015 [P] Token and chat-ID redaction sweep test: run every engine path with a sentinel token
+- [X] T015 [P] Token and chat-ID redaction sweep test: run every engine path with a sentinel token
   and chat ID; assert neither appears in captured stdout/stderr, state file, exceptions, or
   message texts (chat ID only as the send target).
 - [ ] T016 [P] Docs: `deploy/README.md` "Automatic updates" section (install, chat test, status,

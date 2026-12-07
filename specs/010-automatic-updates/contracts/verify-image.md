@@ -30,8 +30,8 @@ Same arguments and policy validation as `verify`.
 | Code | Meaning |
 |---|---|
 | 0 | verified |
-| 2 | usage or policy error |
-| 3 | local content, identity or attestation-claim mismatch (`ReleaseError`) |
+| 2 | usage error (argument parsing) |
+| 3 | policy, local content, identity or attestation-claim mismatch (`ReleaseError`, unreadable files) |
 | 4 | a `gh attestation verify` or `gh --version` command failed (signature failure or network) |
 
 The full `verify` command is unchanged and remains the manual acceptance check.

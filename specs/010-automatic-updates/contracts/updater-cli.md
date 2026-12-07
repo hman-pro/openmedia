@@ -52,7 +52,7 @@ WantedBy=timers.target
 
 | Command | Effect | Exit |
 |---|---|---|
-| `run` | one check (engine), as the timer does | 0 done or nothing to do; 1 internal error (journal) |
+| `run` | one check (engine), as the timer does; after an interrupted run it only reconciles, and the candidate is retried at the next check | 0 done or nothing to do; 1 internal error (journal) |
 | `status` | prints left/running/selected version, paused/manual attention with reason, last check, attempt, failed, rejected, outbox size | 0 |
 | `pause [--wait SECONDS]` | sets `paused` (reason "operator"); if an attempt runs, sets `pause_requested` and waits up to SECONDS (default 900) for it to end | 0 paused; 3 still waiting for an attempt (pause takes effect when it ends) |
 | `resume` | requires running digest = saved selection and a verified release for it; sets `left` to it; clears `paused` | 0; 2 refused with reason |
@@ -69,12 +69,12 @@ Arguments are never echoed with the token or chat ID.
 |---|---|
 | `test` | `OpenMedia updater installed. Running <version>. You will get a message after each update attempt.` |
 | `updated` | `OpenMedia updated from <old> to <new>.` |
-| `rolled_back` | `OpenMedia rolled back from <new> to <old>: <reason>. <new> will not be tried again.` (for `outage`, `cap` or `interrupted`, the last sentence is `<new> will be tried again later.`) |
+| `rolled_back` | `OpenMedia rolled back from <new> to <old>: <reason>. <new> will not be tried again.` (for `outage`, `cap` or a first interruption, the last sentence is `<new> will be tried again later.`); when the previous version did not stop, `OpenMedia did not install <new>: the previous version did not stop. <old> is running.` |
 | `rejected` | `OpenMedia rejected <version>: <reason>. It will not be installed.` |
 | `failed_check` | `OpenMedia did not install <version>: <reason>. The running version was not stopped.` |
 | `paused` | `OpenMedia updater paused: <reason>. Run "openmedia-updater resume" when done.` |
 | `manual_attention` | `OpenMedia needs manual attention: <old> did not stay running after rolling back from <new>. Updates are stopped.` |
-| `fetch_failing` | `OpenMedia could not fetch or verify <version> for 6 checks in a row. It keeps trying.` |
+| `fetch_failing` | `OpenMedia could not fetch or verify <version> for 6 checks in a row. It keeps trying.`, or, when the release list itself cannot be fetched, `OpenMedia could not check for releases for 6 checks in a row. It keeps trying.` |
 
 Reasons are fixed phrases (`not healthy within 180 seconds`, `stopped during the watch`,
 `restarted during the watch`, `unhealthy during the watch`, `configuration check failed`,
