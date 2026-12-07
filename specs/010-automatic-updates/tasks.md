@@ -102,7 +102,7 @@ implement. Network and Docker stay out of controlled tests (fakes only).
   `CLAUDE.md`; README overview mention.
 - [X] T017 Run the full controlled suite and `uv build`. VM acceptance per quickstart (all
   steps). Record in `specs/010-automatic-updates/validation.md`.
-- [ ] T018 Code review: a fresh reviewer reads the diff against the spec and contracts. Fix
+- [X] T018 Code review: a fresh reviewer reads the diff against the spec and contracts. Fix
   findings, re-run suites, push, open the PR and watch CI.
 
 ## Dependencies
