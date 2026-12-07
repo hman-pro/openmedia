@@ -1,0 +1,19 @@
+# OpenMedia automatic update check (feature 010). Installed by deploy/updater/install.sh.
+[Unit]
+Description=OpenMedia automatic update check
+Documentation=https://github.com/hman-pro/openmedia/blob/main/deploy/README.md#automatic-updates
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# One run lasts until an attempt ends. Worst case: downloads and verification retried once,
+# pull and checks (900 s subprocess limits), the 2 h watch cap, then a rollback with pull,
+# checks and the 10-minute stability wait; about 5 hours.
+TimeoutStartSec=6h
+ExecStart=/usr/bin/python3 -I /opt/openmedia/updater/run.py run
+Environment=HOME=/var/lib/openmedia-updater/home
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

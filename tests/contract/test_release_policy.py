@@ -190,6 +190,91 @@ def test_release_cannot_supply_custom_trust_roots(signed_boundary):
     assert calls == []
 
 
+def _drop_source_parts(root):
+    import json
+    source = json.loads((root / 'source-manifest.json').read_text())
+    names = [part['name'] for part in source['parts']]
+    for name in names:
+        (root / name).unlink()
+    return names
+
+
+def test_image_only_verify_needs_no_source_archives(signed_boundary):
+    root, manifest, calls = signed_boundary
+    names = _drop_source_parts(root)
+    assert names
+    image = release.IMAGE + '@' + manifest['index_digest']
+    with pytest.raises((release.ReleaseError, OSError)):
+        release.verify(root, image, manifest['version'], manifest['source_revision'], release.default_policy())
+    calls.clear()
+    release.verify_image(root, image, manifest['version'], manifest['source_revision'], release.default_policy())
+    commands = [command for command, kwargs in calls if command[:3] == ['gh', 'attestation', 'verify']]
+    assert [Path(c[3]).name for c in commands] == ['release-index.json', 'release-manifest.json']
+    for command, kwargs in calls:
+        assert 'SENTINEL-AUTH' not in str(kwargs['env'])
+
+
+@pytest.mark.parametrize('name', ['release-index.json', 'release-manifest.json', 'sbom-amd64.spdx.json',
+                                  'inventory-arm64.json', 'manifest-amd64.json', 'source-manifest.json'])
+def test_image_only_verify_rejects_tampering(signed_boundary, name):
+    import subprocess
+    root, manifest, calls = signed_boundary
+    _drop_source_parts(root)
+    (root / name).write_bytes((root / name).read_bytes() + b' ')
+    with pytest.raises((release.ReleaseError, subprocess.CalledProcessError)):
+        release.verify_image(root, release.IMAGE + '@' + manifest['index_digest'], manifest['version'],
+                             manifest['source_revision'], release.default_policy())
+
+
+def test_image_only_verify_rejects_a_rebound_source_part(signed_boundary):
+    import json
+    root, manifest, calls = signed_boundary
+    _drop_source_parts(root)
+    source = json.loads((root / 'source-manifest.json').read_text())
+    source['parts'][0]['sha256'] = 'f' * 64
+    (root / 'source-manifest.json').write_text(json.dumps(source))
+    with pytest.raises(release.ReleaseError, match='Unbound source part|checksum'):
+        release.validate_image_bundle(root)
+
+
+def test_image_only_verify_rejects_a_wrong_selection(signed_boundary):
+    root, manifest, calls = signed_boundary
+    _drop_source_parts(root)
+    with pytest.raises(release.ReleaseError):
+        release.verify_image(root, release.IMAGE + '@sha256:' + 'e' * 64, manifest['version'],
+                             manifest['source_revision'], release.default_policy())
+
+
+@pytest.mark.parametrize('fault,code', [('content', 3), ('signature', 4), ('wrong-gh', 5), ('missing-gh', 5)])
+def test_image_only_verify_exit_codes_separate_content_from_signature(signed_boundary, monkeypatch, tmp_path, fault, code):
+    import json, subprocess
+    root, manifest, calls = signed_boundary
+    _drop_source_parts(root)
+    if fault == 'content':
+        (root / 'release-index.json').write_bytes((root / 'release-index.json').read_bytes() + b' ')
+    elif fault == 'signature':
+        def failing(command, **kwargs):
+            if command[:3] == ['gh', 'attestation', 'verify']:
+                raise subprocess.CalledProcessError(1, command)
+            return 'gh version 2.103.3 (2026-10-27)\n'
+        monkeypatch.setattr(release, 'run', failing)
+    elif fault == 'wrong-gh':
+        monkeypatch.setattr(release, 'run', lambda command, **kwargs: 'gh version 2.0.0 (2020-01-01)\n')
+    else:
+        def missing(command, **kwargs):
+            raise FileNotFoundError(2, 'No such file', 'gh')
+        monkeypatch.setattr(release, 'run', missing)
+    policy = tmp_path / 'policy.json'
+    policy.write_text(json.dumps(release.default_policy()))
+    monkeypatch.setattr(sys, 'argv', ['validate_release.py', 'verify-image', '--directory', str(root),
+                                      '--image', release.IMAGE + '@' + manifest['index_digest'],
+                                      '--version', manifest['version'], '--source-revision', manifest['source_revision'],
+                                      '--policy', str(policy)])
+    with pytest.raises(SystemExit) as exit_info:
+        release.main()
+    assert exit_info.value.code == code
+
+
 def saved_image(path, arch, version, revision):
     import json, io, tarfile, hashlib
     config = json.dumps({'os':'linux','architecture':arch,'config':{'Labels':{'org.opencontainers.image.version':version,'org.opencontainers.image.revision':revision}}}).encode()

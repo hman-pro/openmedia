@@ -48,6 +48,19 @@ YouTube Music stays a document. Preview-only tracks are `preview_only`; the orig
 download needs a login and is never used. Other platforms keep `{"https"}` protocols and
 their extension set.
 
+## Automatic updates (010)
+
+Read `specs/010-automatic-updates/tasks.md` and its contracts when changing
+`deploy/updater/` or `validate_release.py verify-image`. The updater is host-side Python
+stdlib (3.11+), not part of the container package, run by a systemd oneshot and timer. It
+follows the 008 update order with the same `env -i` Compose wrapper and digest grammar,
+saves `OPENMEDIA_IMAGE` only after a 10-minute watch of Telegram-reachable time, and rolls
+back to the previous digest without stopping an unhealthy previous version. It trusts only
+the verifier, policy and `gh` installed beside it, never a release's own copy. It never
+edits other settings or the credential, never starts a bot the operator stopped, and never
+logs the token or the operator chat ID. Controlled tests use the fakes in
+`tests/fixtures/updater/`.
+
 ## Working rhythm
 
 One branch per feature, one commit per phase.

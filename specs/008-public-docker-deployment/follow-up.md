@@ -26,6 +26,10 @@ step below; this file is only the resume point.
 
 ## Next steps
 
+0. Feature 010 (2026-12-07) adds an opt-in automatic updater (`deploy/updater/`, guide
+   "Automatic updates"). Once the operator installs it on the production host, new
+   releases install themselves; the manual update block remains for hosts without it.
+
 1. Done 2026-11-28/29: preview.8 released (run 46175441630), production updated from
    preview.7 with guide block 09, and `tests/e2e` passed against production. Items 4, 5
    and 7 ship in it; 7c stays a recorded Telegram limitation. Open: I001-SOURCES

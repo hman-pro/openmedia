@@ -19,7 +19,8 @@ These are supported targets; actual host acceptance for each combination is trac
 installation, update, rollback, shutdown and maintenance cases in VMs (2026-12-05).
 Use one operator/change session. The bot needs outbound HTTPS to Telegram and the media
 sources, DNS, and HTTPS to GHCR/GitHub for release acquisition; it opens no inbound ports.
-Do not add a second process manager or another polling service.
+Do not add a second process manager or another polling service. The optional
+[automatic updater](#automatic-updates) is a scheduled update check, not a restart agent.
 
 ### Install Docker and check capabilities
 
@@ -258,6 +259,13 @@ and removes scratch/heartbeat state within the inherited 20-second application b
 and 30-second deployment grace. Users resubmit after restart; selections do not resume,
 and an uncertain send is never automatically repeated. Check the chat before resubmitting.
 
+If the [automatic updater](#automatic-updates) is installed, start every procedure in this
+section and under [Maintenance](#maintenance) (update, rollback, migration, credential
+rotation, restore, removal) with `sudo openmedia-updater pause`, and end it with
+`sudo openmedia-updater resume` once the bot is running and selected. Pause waits for an
+update attempt in progress to finish; resume refuses while the bot is stopped or runs a
+version other than the saved selection.
+
 ### Operator record and shared commands
 
 Keep a protected, nonsecret change record outside the repository. Copy actual inspected
@@ -406,8 +414,9 @@ State progression is `running(previous) -> candidate_downloaded -> candidate_val
 -> previous_recorded -> previous_stopped -> candidate_starting -> candidate_healthy
 -> selection_persisted`. Verify/pull/preflight failure leaves the old bot and selection
 unchanged. Stop failure prevents startup. Failed/timed-out/interrupted startup goes to
-`candidate_stopped -> rollback_available` only after cleanup is confirmed. No automatic
-rollback occurs; a later upstream outage also does not cause automatic rollback/restart.
+`candidate_stopped -> rollback_available` only after cleanup is confirmed. This manual
+procedure performs no automatic rollback (the optional [automatic updater](#automatic-updates)
+rolls back its own updates); a later upstream outage does not cause automatic rollback/restart.
 
 Keep this cleanup block next to startup. After terminal loss, uncertain interruption or
 failed cleanup, run it successfully before **any** recovery startup; examine the service
@@ -601,6 +610,103 @@ use the old recovery wrapper until remigrating. Real update/rollback/migration t
 active-work cleanup and actual Telegram recovery remain **T064**, separate from
 controlled shell/lifecycle checks.
 
+## Automatic updates
+
+Optional (feature 010). A host updater checks for a new accepted release every 30 minutes
+and a few minutes after every boot, installs it, rolls back to the previous digest if it
+does not stay healthy, and sends the operator a Telegram message from the bot after every
+attempt. It is meant for a server the operator cannot always reach. The manual procedures
+above stay supported; pause the updater while using them.
+
+**What one check does.** It lists releases anonymously, takes the newest accepted
+(`vX preview`/`vX` title, published, immutable) release newer than the running one that has
+not failed or been rejected on this server, and verifies it with the verifier, policy and
+pinned `gh` installed with the updater (`validate_release.py verify-image`: both signatures,
+index, child manifests, configs, inventories and SBOMs; the ~2 GB source archives are not
+downloaded). It then runs the update block's steps with the same Compose wrapper: config,
+pull, offline `--check-config`, record the previous digest, stop it, start the candidate.
+The candidate must be healthy within 180 seconds and stay healthy for 10 minutes of time in
+which the host can reach Telegram; only then is `OPENMEDIA_IMAGE` saved. Otherwise the
+candidate is stopped and the previous digest is started and saved again; that release is
+never tried again. A Telegram outage pauses the watch instead of failing the release. A
+rolled-back previous version is left running even while an outage keeps it unhealthy; if
+it cannot start or keeps restarting, the updater stops and asks for manual attention.
+
+**Trust.** Without a reviewer choosing the identity, the expected version, revision and
+digest come from the release's own `release-manifest.json`, and the signature check proves
+the canonical `release.yml` signed them for that tag. The installed verifier and policy are
+never replaced by a release; a release that needs a newer verifier is rejected until you
+reinstall the updater from a reviewed checkout.
+
+**What it changes.** Only the `OPENMEDIA_IMAGE=` line, with the `persist_selected`
+algorithm, and the containers of the `openmedia` project. Never `compose.yaml`, other
+settings or the credential; it does not update itself. It reads the token file named by
+`OPENMEDIA_TOKEN_FILE` to call `getMe` (reachability; it never reads updates, so it does not
+compete with the bot's poller) and `sendMessage`. A release needing settings or Compose
+changes fails its checks and is rolled back: install it manually.
+
+**Respecting your changes.** The updater remembers the digest it left running. If the bot
+is stopped while no attempt is in progress, or another digest runs or is selected, it does
+nothing, pauses itself and tells you once.
+
+### Install the updater
+
+Prerequisites: a working 008 deployment in `/opt/openmedia` running a published release by
+digest; host Python 3.11+; outbound HTTPS to GitHub, GHCR, Telegram and
+`tuf-repo-cdn.sigstore.dev`. From the operator account, open a private chat with the bot
+and send it any message, then find that account's numeric chat ID. The ID is nonsecret but
+private: it goes only into the root-only updater config.
+
+From a separately reviewed checkout of the canonical repository:
+
+```bash
+sudo deploy/updater/install.sh install
+```
+
+It copies the updater, the verifier and policy, installs the pinned `gh`, asks for the chat
+ID, installs the systemd units and the `openmedia-updater` command, then runs
+`install-check`: deployment files present, token file readable, the running digest matched
+to a verified release, and a test message delivered. Only then is the timer enabled.
+`install.sh upgrade` replaces the updater and verifier and keeps config and state;
+installing again clears earlier rejections.
+
+| Path | Content |
+|---|---|
+| `/opt/openmedia/updater/` | updater, `verifier/`, `tools/gh`, `config.json` (root 0600) |
+| `/var/lib/openmedia-updater/state.json` | record of what runs, attempts, failed and rejected releases, queued messages |
+| `/etc/systemd/system/openmedia-updater.{service,timer}` | oneshot service and timer |
+
+### Operate it
+
+```bash
+sudo openmedia-updater status            # versions, paused or manual attention, last check, failed/rejected
+sudo openmedia-updater pause             # before manual work; waits for an attempt to finish
+sudo openmedia-updater resume            # after manual work, from the running, selected, verified release
+sudo openmedia-updater clear VERSION     # allow a failed or rejected release to be tried again
+sudo openmedia-updater clear-attention   # after repairing a failed rollback by hand
+sudo openmedia-updater run --dry-run     # show what the next check would install; changes nothing
+sudo systemctl start openmedia-updater.service   # run a check now
+journalctl -u openmedia-updater          # one line per check and step; no token or chat ID
+```
+
+Messages are plain text: updated, rolled back (with the reason and whether the release will
+be retried), rejected, did not install (configuration check failed; the bot was not
+stopped), paused, manual attention needed, and repeated fetch failure (after 6 failed
+checks). A message that cannot be delivered is kept (newest 20) and sent at a later check.
+
+After a power cut or crash during an update, the check a few minutes after boot puts the
+previous version back and saves it; the release is tried again later, and counts as failed
+after a second interruption.
+
+### Remove the updater
+
+```bash
+sudo deploy/updater/install.sh remove
+```
+
+It pauses (waiting for an attempt to finish), disables the timer and deletes the updater
+files and state. The bot keeps running on its saved selection.
+
 ## Maintenance
 
 Use one operator/change session and the `dc`, `stop_selected`, `start_checked` and
@@ -611,6 +717,9 @@ with the running image before maintenance:
 ```bash
 confirm_selection "$ACTIVE_IMAGE"
 ```
+
+With the [automatic updater](#automatic-updates) installed, run `sudo openmedia-updater pause`
+first and `sudo openmedia-updater resume` when the bot is running and selected again.
 
 Keep the operator record private. Capture selected fields only: never run a full
 `docker inspect`, `compose config`, environment dump or HTTP debug trace for public
@@ -826,6 +935,7 @@ After reconnecting, redefine the runbook functions and `ACTIVE_IMAGE` from the p
 record. Docker's [`unless-stopped` policy](https://docs.docker.com/engine/containers/start-containers-automatically/)
 recovers unexpected exits and running services across reboot, while preserving intentional
 stops. Keep it as the sole restart mechanism; add no autoheal agent or second process manager.
+The automatic updater never starts a container the operator stopped.
 
 **Unexpected process exit:** start healthy, let the service run for at least 10 seconds
 (Docker's restart-monitoring threshold), and record identity/restart count with the

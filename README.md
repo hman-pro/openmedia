@@ -217,7 +217,9 @@ adds a second service, which this project deliberately does not run.
 For a server using a **published image**, follow the
 [single-server guide](deploy/README.md#install-on-a-single-server). It selects a verified
 immutable digest, supplies a read-only file secret and covers manual updates, rollback
-and [maintenance](deploy/README.md#maintenance). [v0.1.0-preview.7](https://github.com/hman-pro/openmedia/releases/tag/v0.1.0-preview.7)
+and [maintenance](deploy/README.md#maintenance). An optional
+[automatic updater](deploy/README.md#automatic-updates) installs each new verified release
+on its own, rolls back a release that does not stay healthy, and messages the operator. [v0.1.0-preview.7](https://github.com/hman-pro/openmedia/releases/tag/v0.1.0-preview.7)
 passed public distribution checks and server acceptance on Ubuntu 26.04 amd64; complete
 [account-free verification](deploy/README.md#account-free-verification) before deploying.
 See [release/source distribution](deploy/README.md#maintainer-release-procedure) and
