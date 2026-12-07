@@ -56,7 +56,13 @@
   within 10 s. During the 180 s start wait, any failed probe turns a non-healthy result into an
   outage abort (rollback, not counted as a failure or an interruption). During the watch, time
   accrues only while the probe succeeds; `unhealthy` fails the candidate only after 120 s of
-  continuous reachability; a stopped container or a higher restart count fails it at once.
+  continuous reachability; a stopped container or a higher restart count fails it only under
+  the same condition. During a rollback, the previous version's restarts count toward
+  "keeps crashing" only after 120 s of reachability too.
+- **Why restarts are outage-aware (found in VM acceptance, 2026-12-07)**: the bot exits when
+  it cannot reach Telegram at startup and Docker's `unless-stopped` policy restarts it, so an
+  outage produces a restart loop in any version. Counting those restarts would turn every
+  outage during a rollback into "manual attention".
 - **Rationale**: The image health check (`--interval=30s --retries=3 --start-period=120s`)
   needs up to ~90 s to turn healthy again after an outage, so an immediate verdict would blame
   the candidate for Telegram's outage. `getMe` does not read updates, so it never conflicts with

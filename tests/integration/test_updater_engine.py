@@ -471,5 +471,39 @@ def test_a_crashing_candidate_stays_a_failure_after_repeated_unknown_answers(tmp
     assert world.state()["failed"][tag(10)]["reason"] == "stopped during the watch"
 
 
+def test_a_previous_version_restarting_through_an_outage_is_left_to_recover(tmp_path):
+    # The bot exits when Telegram is unreachable and Docker restarts it; that is not a crash.
+    world = make_world(tmp_path, releases=[9, 10])
+    world.docker.health[image(10)] = lambda e: "starting"
+    world.docker.health[image(9)] = lambda e: "unhealthy"
+    world.docker.restarts[image(9)] = lambda e: int(e // 30) if e < 3000 else 0
+    swapped = {}
+
+    def reachable(now):
+        if world.docker.container.image == image(10):
+            swapped["yes"] = True
+        return "yes" not in swapped
+    world.telegram.reachable = reachable
+    assert world.engine.run() == "rolled_back"
+    state = world.state()
+    assert state["manual_attention"] is None and state["failed"] == {}
+    assert world.selected() == image(9) and world.docker.container.image == image(9)
+
+
+def test_restarts_during_an_outage_in_the_watch_are_not_a_failure(tmp_path):
+    world = make_world(tmp_path, releases=[9, 10])
+    started = {}
+
+    def restarts(elapsed):
+        started.setdefault("t", world.clock.now() - elapsed)
+        return 2 if elapsed >= 150 else 0
+
+    def reachable(now):
+        return "t" not in started or not (100 <= now - started["t"] < 300)
+    world.docker.restarts[image(10)] = restarts
+    world.telegram.reachable = reachable
+    assert world.engine.run() == "updated"
+
+
 def test_healthy_after_helper_is_monotonic():
     assert healthy_after(30)(29) == "starting" and healthy_after(30)(30) == "healthy"

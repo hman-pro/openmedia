@@ -352,14 +352,6 @@ class Engine:
             unknown = 0
             if container.image != candidate:
                 return self._rollback(STOPPED_WATCH, kind="failed")
-            if container.restart_count > base_restarts:
-                return self._rollback(RESTARTED_WATCH, kind="failed")
-            if not container.running:
-                not_running += 1
-                if not_running >= 2:
-                    return self._rollback(STOPPED_WATCH, kind="failed")
-            else:
-                not_running = 0
             if reachable:
                 if reachable_since is None:
                     reachable_since = now
@@ -369,8 +361,21 @@ class Engine:
             else:
                 reachable_since = None
                 last = None
-            if (container.health == "unhealthy" and reachable_since is not None
-                    and now - reachable_since >= REACHABLE_BEFORE_UNHEALTHY):
+            settled = reachable_since is not None and now - reachable_since >= REACHABLE_BEFORE_UNHEALTHY
+            if not settled:
+                # The bot exits when it cannot reach Telegram and Docker restarts it; during an
+                # outage and shortly after, restarts and stops are not the release's fault.
+                base_restarts = max(base_restarts, container.restart_count)
+                not_running = 0
+            elif container.restart_count > base_restarts:
+                return self._rollback(RESTARTED_WATCH, kind="failed")
+            elif not container.running:
+                not_running += 1
+                if not_running >= 2:
+                    return self._rollback(STOPPED_WATCH, kind="failed")
+            else:
+                not_running = 0
+            if container.health == "unhealthy" and settled:
                 return self._rollback(UNHEALTHY_WATCH, kind="failed")
             if accrued >= WATCH and container.health == "healthy" and container.running:
                 return self._persist()
@@ -439,28 +444,41 @@ class Engine:
         return self._finish_rollback(reason, kind)
 
     def _previous_stays_running(self, image: str) -> bool:
+        """FR-015/FR-016: the previous version must keep running; health is not required.
+
+        Crashes count only while the server has reached Telegram for 120 s: the bot exits when
+        Telegram is unreachable, so during an outage restarts are expected and the restart
+        policy recovers it when the outage ends.
+        """
         start = self.clock.now()
         base: int | None = None
         not_running = 0
+        reachable_since: float | None = None
         while True:
             now = self.clock.now()
+            if self.telegram.probe():
+                reachable_since = now if reachable_since is None else reachable_since
+            else:
+                reachable_since = None
+            settled = reachable_since is not None and now - reachable_since >= REACHABLE_BEFORE_UNHEALTHY
             container = self.deployment.current()
-            running = container is not None and container.image == image and container.running
-            if base is None:
-                if running:
-                    base = container.restart_count
-                elif now - start >= START_WAIT:
+            if container is not None and container.image != image:
+                return False
+            running = container is not None and container.running
+            if base is None or not settled:
+                if container is not None:
+                    base = container.restart_count if base is None else max(base, container.restart_count)
+                not_running = 0
+                if base is None and settled and now - start >= START_WAIT:
                     return False
             else:
-                if container is not None and container.image != image:
-                    return False
                 if container is not None and container.restart_count - base >= RESTART_LIMIT:
                     return False
                 not_running = 0 if running else not_running + 1
                 if not_running >= NOT_RUNNING_POLLS:
                     return False
-                if now - start >= PREVIOUS_STABLE:
-                    return True
+            if now - start >= PREVIOUS_STABLE:
+                return base is not None
             self.clock.sleep(POLL if base is not None else 5)
 
     def _finish_rollback(self, reason: str, kind: str) -> str:
