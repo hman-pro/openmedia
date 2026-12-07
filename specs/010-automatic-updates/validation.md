@@ -77,8 +77,25 @@ or chat ID in logs, argv, state or exceptions. Fixed:
    recording rejections.
 10. Tests added for each of the above; the two-poller assertion moved into `FakeDocker`.
 
+## Production install (2026-12-07)
+
+Host `agentserver`: Ubuntu 26.04 x86_64, host Python 3.14.4, Docker Engine 29.10.0, Compose
+5.8.0. The 008 deployment in `/opt/openmedia` ran v0.1.0-preview.9 by digest (healthy, up
+7 days). Installed with `sudo deploy/updater/install.sh install` from a fresh clone of `main`
+at `61f36c8` (the merge of PR #3).
+
+| Case | Outcome |
+|---|---|
+| Install | `install-check` adopted preview.9; test message received by the operator; timer enabled |
+| Dry run | `run --dry-run` named v0.1.0-preview.10 |
+| Timer firing on enable | fired at 16:00:07 UTC (its boot delay had long passed) while the dry run held the lock: `check outcome=busy`, no change |
+| Update (US1) | check started 16:00:21 UTC; preview.10 verified 16:00:32; preview.9 stopped 16:00:47; preview.10 watching 16:01:09; selection saved 16:11:22; message "updated" sent and received by the operator; 0 container restarts |
+| Image cleanup | `pruned=2`: the preview.8 and preview.7 images were removed; preview.10 and preview.9 kept |
+| Next check | timer scheduled for 16:31 UTC |
+
 ## Remaining limitations
 
-- Production is not yet using the updater: the operator installs it once at home with sudo.
+- A real delivery through the production bot on preview.10 (YouTube and SoundCloud) has not
+  yet been recorded.
 - Only the arm64 VM was exercised; the updater is architecture-independent stdlib Python and
   pulls the same multi-architecture index.

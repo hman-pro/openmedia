@@ -639,7 +639,9 @@ never replaced by a release; a release that needs a newer verifier is rejected u
 reinstall the updater from a reviewed checkout.
 
 **What it changes.** Only the `OPENMEDIA_IMAGE=` line, with the `persist_selected`
-algorithm, and the containers of the `openmedia` project. Never `compose.yaml`, other
+algorithm, the containers of the `openmedia` project, and its local images: after a saved
+update it removes OpenMedia release images other than the running and previous ones that no
+container uses, so older manual rollback targets are gone. Never `compose.yaml`, other
 settings or the credential; it does not update itself. It reads the token file named by
 `OPENMEDIA_TOKEN_FILE` to call `getMe` (reachability; it never reads updates, so it does not
 compete with the bot's poller) and `sendMessage`. A release needing settings or Compose
