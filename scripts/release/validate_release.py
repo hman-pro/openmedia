@@ -296,14 +296,21 @@ def validate_bundle(directory):
         path = material_path(root, asset['name'])
         require(digest(path) == asset['sha256'] and path.stat().st_size == asset['size'], 'Material checksum mismatch: ' + asset['name'])
         if tarfile.is_tarfile(path) or zipfile.is_zipfile(path): inspect_archive(path)
+    source = validate_source_manifest(read_json(root / 'source-manifest.json'))
+    validate_public_sources(root, source, {a['name']: a for a in manifest['artifacts']})
+    validate_image_joins(root, manifest, source)
+    return manifest
+
+
+
+def validate_image_joins(root, manifest, source):
+    """Join the OCI index, raw child manifests, configs, inventories and SBOMs to the manifest."""
     index = read_json(root / 'release-index.json')
     require(index.get('schemaVersion') == 2 and index.get('mediaType') == 'application/vnd.oci.image.index.v1+json', 'Not an OCI image index')
     children = index.get('manifests', [])
     require(len(children) == 2, 'Unexpected index descriptors')
     actual = {d['platform']['os'] + '/' + d['platform']['architecture']: d['digest'] for d in children}
     require(actual == {p['platform']: p['platform_digest'] for p in manifest['platforms']}, 'OCI index child/platform mismatch')
-    source = validate_source_manifest(read_json(root / 'source-manifest.json'))
-    validate_public_sources(root, source, {a['name']: a for a in manifest['artifacts']})
     inventories = {x['platform']: x for x in source['inventories']}
     require(set(inventories) == PLATFORMS, 'Incomplete source architecture coverage')
     for platform in manifest['platforms']:
@@ -318,8 +325,27 @@ def validate_bundle(directory):
         require(inventory.get('image_config_id') == platform['image_config_id'] and inventory.get('version') == manifest['version'] and inventory.get('source_revision') == manifest['source_revision'], 'Image/source identity join failed')
         sbom = read_json(root / platform['sbom']['name'])
         require(sbom.get('spdxVersion', '').startswith('SPDX-') and bool(sbom.get('packages')), 'Empty/invalid SPDX inventory')
-    return manifest
 
+
+def validate_image_bundle(directory):
+    """Image-only bundle check (010): everything ``validate_bundle`` checks except the
+    contents of the source and notice archive parts, which need not be present. Each part
+    must still be bound to a manifest artifact with the same hash."""
+    root = Path(directory); manifest = validate_manifest(read_json(root / 'release-manifest.json'))
+    source = validate_source_manifest(read_json(root / 'source-manifest.json'))
+    by_name = {a['name']: a for a in manifest['artifacts']}
+    parts = source.get('parts') or []
+    require(bool(parts), 'Missing logical source/notice archives')
+    for part in parts:
+        require(part.get('name') in by_name and by_name[part['name']]['sha256'] == part.get('sha256') and by_name[part['name']]['size'] == part.get('size'), 'Unbound source part')
+    skipped = {part['name'] for part in parts}
+    for asset in manifest['artifacts']:
+        if asset['name'] in skipped: continue
+        path = material_path(root, asset['name'])
+        require(digest(path) == asset['sha256'] and path.stat().st_size == asset['size'], 'Material checksum mismatch: ' + asset['name'])
+        require(not (tarfile.is_tarfile(path) or zipfile.is_zipfile(path)), 'Unexpected archive outside source parts')
+    validate_image_joins(root, manifest, source)
+    return manifest
 
 
 def validate_public_sources(root, source, artifacts):
@@ -389,10 +415,10 @@ def check_verified_attestations(results, policy, version, revision, subject, sub
     return results
 
 
-def verify(directory, image, version, revision, policy):
+def verify(directory, image, version, revision, policy, bundle_check=None):
     validate_policy(policy)
     require(image.startswith(IMAGE + '@sha256:') and oci_digest(image[len(IMAGE)+1:]), 'Invalid immutable image reference')
-    manifest = validate_bundle(directory)
+    manifest = (bundle_check or validate_bundle)(directory)
     validate_manifest(manifest, version, revision, image.split('@')[1])
     root = Path(directory).resolve()
     with tempfile.TemporaryDirectory(prefix='openmedia-verify-') as temporary:
@@ -406,6 +432,11 @@ def verify(directory, image, version, revision, policy):
                        '--cert-oidc-issuer', policy['issuer'], '--deny-self-hosted-runners', '--format', 'json']
             check_verified_attestations(json.loads(run(command, env=environment)), policy, version, revision, digest(root / name), IMAGE if name == 'release-index.json' else 'release-manifest.json')
     return manifest
+
+
+def verify_image(directory, image, version, revision, policy):
+    """``verify`` without the source archives: the automatic updater's check (010)."""
+    return verify(directory, image, version, revision, policy, bundle_check=validate_image_bundle)
 
 
 def authorize_publication(context):
@@ -464,9 +495,9 @@ def promotion(record, image):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest='command', required=True)
-    for command in ('sources', 'bundle', 'verify', 'assemble'):
+    for command in ('sources', 'bundle', 'verify', 'verify-image', 'assemble'):
         sub = subs.add_parser(command); sub.add_argument('--directory', type=Path, required=True)
-        if command == 'verify':
+        if command in ('verify', 'verify-image'):
             for key in ('image', 'version', 'source-revision', 'policy'): sub.add_argument('--' + key, required=True)
     sub = subs.add_parser('promotion'); sub.add_argument('--record', required=True); sub.add_argument('--image', required=True)
     sub = subs.add_parser('authorize'); sub.add_argument('--context', required=True)
@@ -478,13 +509,18 @@ def main():
         elif args.command == 'assemble':
             validate_manifest(read_json(args.directory / 'release-manifest.json')); validate_bundle(args.directory); emit_checksums(args.directory)
         elif args.command == 'verify': verify(args.directory, args.image, args.version, args.source_revision, read_json(args.policy))
+        elif args.command == 'verify-image': verify_image(args.directory, args.image, args.version, args.source_revision, read_json(args.policy))
         elif args.command == 'promotion': promotion(read_json(args.record), args.image)
         elif args.command == 'authorize': authorize_publication(read_json(args.context))
         elif args.command == 'config': print(image_config(args.image)[0]); return
         print('Release check passed: ' + args.command)
-    except (ReleaseError, OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.SubprocessError):
+    except subprocess.SubprocessError:
         print('Release check failed: ' + args.command + '; inspect sanitized validation records', file=sys.stderr)
-        raise SystemExit(1) from None
+        # verify-image distinguishes a failed signature command (4) from content (3) for the updater.
+        raise SystemExit(4 if args.command == 'verify-image' else 1) from None
+    except (ReleaseError, OSError, ValueError, KeyError, TypeError, tarfile.TarError):
+        print('Release check failed: ' + args.command + '; inspect sanitized validation records', file=sys.stderr)
+        raise SystemExit(3 if args.command == 'verify-image' else 1) from None
 
 
 if __name__ == '__main__': main()
