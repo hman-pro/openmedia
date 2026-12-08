@@ -1,4 +1,4 @@
-"""Feature 009: SoundCloud tracks are sent with sendAudio (contracts/audio-delivery.md)."""
+"""Music-route audio (SoundCloud, YouTube Music) is sent with sendAudio (009 contracts/audio-delivery.md)."""
 
 from __future__ import annotations
 
@@ -50,19 +50,20 @@ class AudioBot:
 
 
 def audio_request(tmp_path: Path, *, platform: str = "soundcloud", title: str | None = "Mezzo Valzer",
-        creator: str | None = "Example Artist", measured: float | None = 180.13) -> tuple[DownloadRequest, DownloadResult]:
+        creator: str | None = "Example Artist", measured: float | None = 180.13, format_id: str = "hls_aac_160k",
+        extension: str = "m4a", mime_type: str = "audio/mp4") -> tuple[DownloadRequest, DownloadResult]:
     canonical = ("https://soundcloud.com/example-artist/example-track" if platform == "soundcloud"
         else "https://music.youtube.com/watch?v=abcDEF12345")
     media_id = "example-artist/example-track" if platform == "soundcloud" else "abcDEF12345"
-    option = FormatOption(0, "yt_dlp", "hls_aac_160k", "audio", "m4a", "audio/mp4", bitrate=160)
+    option = FormatOption(0, "yt_dlp", format_id, "audio", extension, mime_type, bitrate=160)
     request = DownloadRequest(request_id="0123456789abcdef0123456789abcdef", user_id=1, chat_id=2,
         source_url=canonical, platform=platform, media_id=media_id, state="sending", options=(option,),
         selected_option_id=0, work_directory=tmp_path)
     request.metadata = MediaMetadata(platform, canonical, media_id, title_or_caption=title, creator=creator,
         duration_seconds=181.0, media_kind=MediaKind.AUDIO)
-    path = tmp_path / "selected.m4a"
+    path = tmp_path / f"selected.{extension}"
     path.write_bytes(b"\x00\x00\x00\x18ftypM4A joined-native-pieces")
-    result = DownloadResult(path, path.stat().st_size, media_id, "hls_aac_160k", "audio", "m4a", "audio/mp4",
+    result = DownloadResult(path, path.stat().st_size, media_id, format_id, "audio", extension, mime_type,
         duration_seconds=measured)
     return request, result
 
@@ -98,13 +99,45 @@ async def test_missing_metadata_is_omitted_and_source_duration_is_the_fallback(t
     assert kwargs["duration"] == 181 and bot.thumbnails == [None]
 
 
-async def test_youtube_music_still_sends_a_document(tmp_path):
+async def test_youtube_music_uses_send_audio_with_cover(tmp_path):
     request, result = audio_request(tmp_path, platform="youtube")
-    (tmp_path / "thumbnail.jpg").write_bytes(jpeg())
+    cover = jpeg(320, 180)
+    (tmp_path / "cover.jpg").write_bytes(cover)
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    method, kwargs = bot.calls[0]
+    assert method == "send_audio"
+    assert kwargs["title"] == "Mezzo Valzer" and kwargs["performer"] == "Example Artist"
+    assert kwargs["duration"] == 180
+    assert bot.bytes == [result.path.read_bytes()] and bot.thumbnails == [cover]
+
+
+async def test_music_webm_fallback_stays_a_document(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="251", extension="webm",
+        mime_type="audio/webm")
+    (tmp_path / "cover.jpg").write_bytes(jpeg(320, 180))
     bot = AudioBot()
     await deliver(bot, request, result, tmp_path)
     assert [method for method, _ in bot.calls] == ["send_document"]
     assert "title" not in bot.calls[0][1] and bot.thumbnails == [None]
+
+
+async def test_soundcloud_mp3_uses_send_audio(tmp_path):
+    request, result = audio_request(tmp_path, format_id="hls_mp3_128k", extension="mp3", mime_type="audio/mpeg")
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    assert [method for method, _ in bot.calls] == ["send_audio"]
+
+
+async def test_non_music_audio_stays_a_document(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube")
+    metadata = request.metadata
+    request.metadata = MediaMetadata(metadata.platform, "https://www.youtube.com/watch?v=abcDEF12345",
+        metadata.media_id, title_or_caption=metadata.title_or_caption, creator=metadata.creator,
+        duration_seconds=181.0, media_kind=MediaKind.VIDEO)
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    assert [method for method, _ in bot.calls] == ["send_document"]
 
 
 async def test_an_audio_timeout_is_still_an_unknown_outcome(tmp_path):
@@ -137,3 +170,15 @@ def test_cover_check_ignores_missing_and_linked_files(tmp_path):
     outside.write_bytes(jpeg())
     (tmp_path / "thumbnail.jpg").symlink_to(outside)
     assert cover_thumbnail(tmp_path) is None
+
+
+def test_cover_check_prefers_cover_file(tmp_path):
+    (tmp_path / "cover.jpg").write_bytes(jpeg(320, 180))
+    (tmp_path / "thumbnail.jpg").write_bytes(jpeg())
+    assert cover_thumbnail(tmp_path) == tmp_path / "cover.jpg"
+
+
+def test_cover_check_falls_back_to_thumbnail(tmp_path):
+    (tmp_path / "cover.jpg").write_bytes(jpeg(640, 360))
+    (tmp_path / "thumbnail.jpg").write_bytes(jpeg())
+    assert cover_thumbnail(tmp_path) == tmp_path / "thumbnail.jpg"

@@ -15,9 +15,9 @@ from typing import Any
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError, TimedOut
 
 from openmedia.media_titles import DeliveryLabels, derive_media_titles
-from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaType
+from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaKind, MediaType
 from openmedia.network import FileBoundaryError, ResponseTooLarge, validate_owned_file
-from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, DownloadResult
+from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, COVER_FILE, DownloadResult
 
 
 # Telegram's audio-thumbnail limits (Bot API sendAudio "thumbnail"): JPEG, under 200 kB, at
@@ -25,6 +25,8 @@ from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, Downl
 COVER_MAX_BYTES = AUDIO_COVER_MAX_BYTES
 COVER_MAX_SIDE = AUDIO_COVER_MAX_SIDE
 COVER_NAME = "thumbnail.jpg"
+# Telegram's sendAudio plays MP3 and M4A; other music audio (e.g. WebM/Opus) stays a document.
+PLAYER_EXTENSIONS = frozenset({"m4a", "mp3"})
 # Start-of-frame markers carry the dimensions; C4 (DHT), C8 (JPG) and CC (DAC) share the range.
 _SOF_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 
@@ -57,8 +59,15 @@ def _jpeg_size(data: bytes) -> tuple[int, int] | None:
 
 
 def cover_thumbnail(owned_directory: Path) -> Path | None:
-    """The request's inspect thumbnail when it already meets Telegram's audio-cover limits."""
-    path = owned_directory / COVER_NAME
+    """The dedicated cover, else the card thumbnail, whichever first meets Telegram's audio-cover limits."""
+    for name in (COVER_FILE, COVER_NAME):
+        path = _valid_cover(owned_directory / name)
+        if path is not None:
+            return path
+    return None
+
+
+def _valid_cover(path: Path) -> Path | None:
     try:
         info = os.lstat(path)
         if not stat.S_ISREG(info.st_mode) or info.st_size > COVER_MAX_BYTES:
@@ -93,9 +102,10 @@ async def _send(
     duration_seconds: float | None,
     timeout: float,
 ) -> Any:
-    """``video``/``silent`` play inline via ``sendVideo``; SoundCloud audio plays via ``sendAudio``.
+    """``video``/``silent`` play inline via ``sendVideo``; music audio in MP3/M4A plays via ``sendAudio``.
 
-    Every other audio file (YouTube Music) and every picture stays a document.
+    Music means the audio route (SoundCloud, YouTube Music). Other music formats, any other
+    audio, and every picture stay a document.
     """
     common = {
         "chat_id": request.chat_id,
@@ -122,8 +132,13 @@ async def _send(
             hints["duration"] = int(round(duration_seconds))
         return await bot.send_video(video=file, supports_streaming=True, **hints, **common)
     metadata = request.metadata
-    if selected.media_type == MediaType.AUDIO and metadata is not None and metadata.platform == "soundcloud":
-        # Metadata hints only; the uploaded bytes are the joined native pieces, unchanged (009 R8).
+    if (
+        selected.media_type == MediaType.AUDIO
+        and metadata is not None
+        and metadata.media_kind == MediaKind.AUDIO
+        and downloaded.extension.lower() in PLAYER_EXTENSIONS
+    ):
+        # Metadata hints only; the uploaded bytes are the native file, unchanged (009 R8).
         audio_hints: dict[str, Any] = {}
         if metadata.title_or_caption:
             audio_hints["title"] = metadata.title_or_caption

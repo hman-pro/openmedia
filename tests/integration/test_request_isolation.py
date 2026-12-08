@@ -173,9 +173,10 @@ async def test_music_concurrent_users_busy_duplicate_callbacks_and_restart(tmp_p
     ("media_type", "extension", "mime_type", "method"),
     [
         ("video", "mp4", "video/mp4", "sendVideo"),
-        ("audio", "m4a", "audio/mp4", "sendDocument"),
+        ("audio", "m4a", "audio/mp4", "sendAudio"),
+        ("audio", "webm", "audio/webm", "sendDocument"),
     ],
-    ids=["video", "audio-document"],
+    ids=["video", "audio-player", "audio-document"],
 )
 async def test_concurrent_delivery_titles_and_owned_files_remain_request_local(
     tmp_path: Path, fake_bot, fake_transport, fake_clock, monkeypatch,

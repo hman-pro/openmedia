@@ -317,11 +317,11 @@ async def test_shutdown_cancels_music_download_and_cleans_owned_file(tmp_path, m
     started = asyncio.Event()
     path = work / "selected.m4a"
     uploads = []
-    async def send_document(self, **kwargs):
-        uploads.append(kwargs["document"])
+    async def send_audio(self, **kwargs):
+        uploads.append(kwargs["audio"])
         started.set()
         await asyncio.Event().wait()
-    monkeypatch.setattr(runtime.HealthTrackingBot, "send_document", send_document)
+    monkeypatch.setattr(runtime.HealthTrackingBot, "send_audio", send_audio)
     async def download(item, selected):
         path.write_bytes(b"partial")
         if stage == "downloading":

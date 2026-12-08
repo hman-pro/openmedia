@@ -22,10 +22,10 @@ LIMIT = 50_000_000
 
 @pytest.mark.parametrize("context", ["", "&list=PLexample&index=2&radio=1&si=share", "&t=42"])
 @pytest.mark.parametrize("missing_metadata", [False, True])
-async def test_plain_track_automatically_delivers_one_unchanged_document(tmp_path: Path, missing_metadata: bool, monkeypatch, context: str) -> None:
+async def test_plain_track_automatically_delivers_one_unchanged_audio(tmp_path: Path, missing_metadata: bool, monkeypatch, context: str) -> None:
     info = json.loads((Path(__file__).parents[1] / "fixtures/ytdlp/youtube-music.json").read_text())
     if missing_metadata:
-        for key in ("title", "uploader", "duration", "thumbnail"):
+        for key in ("title", "uploader", "artist", "artists", "duration", "thumbnail", "thumbnails"):
             info.pop(key, None)
     url = "https://music.youtube.com/watch?v=fixtureYT01"
     source = tmp_path / "source.m4a"
@@ -35,7 +35,7 @@ async def test_plain_track_automatically_delivers_one_unchanged_document(tmp_pat
         "sine=frequency=440:duration=1", "-c:a", "aac", "-vn",
         "-metadata", "title=Embedded source tag", str(source)], check=True)
     source_bytes = source.read_bytes()
-    cards, statuses, uploaded, selected, document_calls = [], [], [], [], []
+    cards, statuses, uploaded, selected, audio_calls = [], [], [], [], []
     registry = RequestRegistry(monotonic=lambda: 10)
 
     def forbidden(*args, **kwargs):
@@ -76,16 +76,16 @@ async def test_plain_track_automatically_delivers_one_unchanged_document(tmp_pat
             work_directory=tmp_path, deadline=100, output_limit=LIMIT,
             workspace_limit=128 * 1024 * 1024), transport=Transport(), rate_control=Rate())
 
-    async def send_document(**kwargs):
-        uploaded.append(kwargs["document"].read())
-        document_calls.append(kwargs)
-        return SimpleNamespace(message_id=99, document=object())
+    async def send_audio(**kwargs):
+        uploaded.append(kwargs["audio"].read())
+        audio_calls.append(kwargs)
+        return SimpleNamespace(message_id=99, audio=object())
 
-    async def forbidden_audio_player(**kwargs):
-        raise AssertionError("music must remain a document, not an audio-player message")
+    async def forbidden_document(**kwargs):
+        raise AssertionError("an M4A music track must play in the audio player, not arrive as a document")
 
     async def deliver(request, result):
-        bot = SimpleNamespace(send_document=send_document, send_audio=forbidden_audio_player)
+        bot = SimpleNamespace(send_document=forbidden_document, send_audio=send_audio)
         return await deliver_media(bot, request=request,
             downloaded=result, owned_directory=tmp_path, max_file_bytes=LIMIT,
             deadline=100, monotonic=lambda: 10)
@@ -107,9 +107,12 @@ async def test_plain_track_automatically_delivers_one_unchanged_document(tmp_pat
     assert selected[0].extension == "m4a"
     # Byte equality also preserves the embedded title, independently of upload labels.
     assert uploaded == [source_bytes]
-    assert len(document_calls) == 1
-    if not missing_metadata:
-        call = document_calls[0]
+    assert len(audio_calls) == 1
+    call = audio_calls[0]
+    if missing_metadata:
+        assert "title" not in call and "performer" not in call
+    else:
+        assert call["title"] == info["title"] and call["performer"] == "Example Artist"
         assert call.get("caption") == info["title"]
         assert call["filename"] == f"{info['title']}.m4a"
         assert "parse_mode" in call and call["parse_mode"] is None
