@@ -7,6 +7,7 @@ import pytest
 
 from openmedia.models import FormatOption, MediaMetadata
 from openmedia.sources import (
+    COVER_FILE,
     EXPIRED_URL,
     DownloadInput,
     InspectInput,
@@ -541,3 +542,84 @@ def test_music_inspection_and_download_payload_preserve_audio_identity(tmp_path:
     assert MediaMetadata(**payload["metadata"]) == metadata
     assert payload["metadata"]["canonical_url"] == metadata.canonical_url
     assert payload["option"]["media_type"] == "audio"
+
+
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 card"
+JPEG = b"\xff\xd8\xff\xe0cover"
+MUSIC_URL = "https://music.youtube.com/watch?v=abcDEF12345"
+
+
+class CoverTransport:
+    """Serves a URL → (status, content-type, body) table, or raises for a callable entry."""
+
+    def __init__(self, responses) -> None:
+        self.responses = responses
+        self.calls: list[tuple[str, int, float]] = []
+
+    def fetch(self, url, *, limit, deadline, **kwargs):
+        self.calls.append((url, limit, deadline))
+        entry = self.responses[url]
+        if isinstance(entry, BaseException):
+            raise entry
+        status, content_type, body = entry
+        return TransportResponse(url, status, {"content-type": content_type}, body)
+
+
+def music_inspected(*, thumbnail_url="https://i.ytimg.example.invalid/card.webp",
+        cover_url="https://i.ytimg.example.invalid/mqdefault.jpg") -> InspectResult:
+    metadata = MediaMetadata(platform="youtube", canonical_url=MUSIC_URL, media_id="abcDEF12345",
+        media_kind="audio", thumbnail_url=thumbnail_url, cover_url=cover_url)
+    option = FormatOption(option_id=0, adapter="yt_dlp", source_format_id="140", media_type="audio",
+        extension="m4a", mime_type="audio/mp4")
+    return InspectResult(metadata, (option,))
+
+
+def test_cover_is_fetched_beside_the_card_thumbnail(tmp_path: Path) -> None:
+    request = inspect_input(tmp_path, MUSIC_URL)
+    transport = CoverTransport({
+        "https://i.ytimg.example.invalid/card.webp": (200, "image/webp", WEBP),
+        "https://i.ytimg.example.invalid/mqdefault.jpg": (200, "image/jpeg", JPEG),
+    })
+    result = fetch_optional_thumbnail(music_inspected(), request, transport=transport)
+    assert result.thumbnail_path == tmp_path / "thumbnail.webp"
+    assert (tmp_path / "thumbnail.webp").read_bytes() == WEBP
+    assert (tmp_path / COVER_FILE).read_bytes() == JPEG
+    assert transport.calls == [
+        ("https://i.ytimg.example.invalid/card.webp", request.thumbnail_limit, request.deadline),
+        ("https://i.ytimg.example.invalid/mqdefault.jpg", request.thumbnail_limit, request.deadline),
+    ]
+
+
+@pytest.mark.parametrize("cover", [
+    (200, "image/webp", WEBP),
+    (200, "text/html", b"<html>"),
+    (404, "image/jpeg", JPEG),
+    (200, "image/jpeg", b"not a jpeg"),
+    OSError("connection reset"),
+])
+def test_cover_rejects_non_jpeg_and_errors(tmp_path: Path, cover) -> None:
+    transport = CoverTransport({
+        "https://i.ytimg.example.invalid/card.webp": (200, "image/webp", WEBP),
+        "https://i.ytimg.example.invalid/mqdefault.jpg": cover,
+    })
+    result = fetch_optional_thumbnail(music_inspected(), inspect_input(tmp_path, MUSIC_URL), transport=transport)
+    assert result.thumbnail_path == tmp_path / "thumbnail.webp"
+    assert not (tmp_path / COVER_FILE).exists()
+
+
+def test_cover_is_fetched_without_a_card_thumbnail(tmp_path: Path) -> None:
+    transport = CoverTransport({"https://i.ytimg.example.invalid/mqdefault.jpg": (200, "image/jpeg", JPEG)})
+    result = fetch_optional_thumbnail(music_inspected(thumbnail_url=None), inspect_input(tmp_path, MUSIC_URL),
+        transport=transport)
+    assert result.thumbnail_path is None
+    assert (tmp_path / COVER_FILE).read_bytes() == JPEG
+
+
+def test_a_failed_card_thumbnail_does_not_skip_the_cover(tmp_path: Path) -> None:
+    transport = CoverTransport({
+        "https://i.ytimg.example.invalid/card.webp": OSError("reset"),
+        "https://i.ytimg.example.invalid/mqdefault.jpg": (200, "image/jpeg", JPEG),
+    })
+    result = fetch_optional_thumbnail(music_inspected(), inspect_input(tmp_path, MUSIC_URL), transport=transport)
+    assert result.thumbnail_path is None
+    assert (tmp_path / COVER_FILE).read_bytes() == JPEG
