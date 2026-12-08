@@ -25,7 +25,7 @@ inspection and not kept after the request is published.
 |---|---|
 | options | 0–3 `FormatOption` records, at most one per kind, in kind order, rebound to `option_id` 0..n-1; each `availability=selectable`. For images, exactly the one image option |
 | missing | For each absent kind among `video`, `silent`, `audio` (never `image`): `not_offered` (no candidate from the source) or `too_large` (candidates exist but none fits the delivery limit) |
-| automatic | True when `options` has exactly one entry (FR-002a, pictures) |
+| automatic | True when `options` has exactly one entry (FR-002a, pictures), except a lone `silent` entry while `missing` names `video` or `audio` as `too_large` (see `docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md`) |
 
 Rules:
 

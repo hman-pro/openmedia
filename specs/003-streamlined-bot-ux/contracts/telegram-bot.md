@@ -40,6 +40,8 @@ text is exactly the label. No numbers, no pagination row.
 
 - **One video choice**: show the card without a keyboard, status
   `<Label> — only version available, downloading…`, and start downloading. No tap.
+  Exception: a lone `Video (no sound)` whose sound was dropped as too large gets the normal
+  card with its one button and waits for a tap (see `docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md`).
 - **Picture**: no card. The `Checking link…` message becomes `Picture — downloading…`.
 - **No video choice**: the status surface shows the 001 failure meaning (`too_large` or
   `no_formats`) and resubmission guidance. No keyboard.
