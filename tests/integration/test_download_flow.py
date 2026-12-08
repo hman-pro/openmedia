@@ -234,6 +234,40 @@ def video_option(option_id: int, format_id: str, *, vcodec: str, acodec: str | N
     )
 
 
+async def test_lone_silent_video_whose_sound_was_too_large_waits_for_a_tap(tmp_path: Path) -> None:
+    # Long YouTube video (js6zXgxk0cQ): only the 240p video-only stream fits the limit.
+    result = synthetic_result((
+        video_option(0, "133", vcodec="avc1.4d4015", acodec=None, size=38_352_170, height=240),
+        video_option(1, "18", vcodec="avc1.42001E", acodec="mp4a.40.2", size=LIMIT + 1, height=360),
+        FormatOption(
+            option_id=2, adapter="fixture", source_format_id="139", media_type="audio", extension="m4a",
+            mime_type="audio/mp4", includes_audio=None, size_bytes=65_758_212, size_kind="exact",
+            transport_ref={"url": "https://cdn.invalid/a", "vcodec": "none", "acodec": "mp4a.40.5"},
+        ),
+    ))
+    harness = Harness(tmp_path, result)
+    workflow = harness.workflow()
+
+    request = await workflow.submit(user_id=5, chat_id=55, text="https://youtu.be/abcDEF12345", chat_type="private")
+
+    # A card with one button, not an automatic send: nothing downloads before the tap.
+    assert request.state is RequestState.AWAITING_SELECTION
+    assert harness.registry_calls == ["publish_preview"]
+    assert not harness.downloaded_any()
+    card = harness.cards[0]
+    assert card.automatic is False
+    assert [(kind_of(option), option.source_format_id) for option in card.options] == [(ChoiceKind.SILENT, "133")]
+    assert card.missing == {ChoiceKind.VIDEO: "too_large", ChoiceKind.AUDIO: "too_large"}
+
+    delivered = await workflow.select(
+        request_id=request.request_id, user_id=5, chat_id=55, preview_message_id=CARD_MESSAGE_ID, option_id=0,
+    )
+
+    assert delivered.status == "confirmed"
+    assert [option.source_format_id for option in harness.downloads] == ["133"]
+    assert harness.statuses == ["checking", "downloading", "sending", "completed"]
+
+
 async def assert_checking_failure(harness: Harness, category: ErrorCategory) -> None:
     workflow = harness.workflow()
     with pytest.raises(SourceAdapterError) as caught:
