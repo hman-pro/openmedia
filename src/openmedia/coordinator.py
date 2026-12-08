@@ -744,7 +744,7 @@ class MediaWorkflow:
                 else:
                     preview_message_id = await self._publish_preview(request, result, choice_set)
                 if choice_set.automatic:
-                    # One possible choice: publish and claim atomically, no tap (research R8).
+                    # An automatic choice: publish and claim atomically, no tap (research R8).
                     selection = await self.registry.publish_and_claim(
                         request.request_id,
                         metadata=result.metadata,

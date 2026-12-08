@@ -26,6 +26,9 @@ choose(options: Sequence[FormatOption], *, media_kind: MediaKind, max_file_bytes
 6. Deterministic: the same input gives the same output.
 7. Never raises for an empty or all-excluded input; it returns an empty set with `missing`
    filled.
+8. `automatic` is true exactly when one option is kept, except a lone `silent` option while
+   `missing` names `video` or `audio` as `too_large`: the person then taps for it
+   (see `docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md`).
 
 ## Required test cases (unit, `tests/unit/test_choices.py`)
 
@@ -42,6 +45,7 @@ choose(options: Sequence[FormatOption], *, media_kind: MediaKind, max_file_bytes
 | All video candidates over the limit | `missing` = `too_large` |
 | LinkedIn-like: one muxed H.264/AAC MP4 | only `video`, `automatic=true` |
 | Silent source (video-only avc1, no audio) | only `silent`, `automatic=true` |
+| Only `silent` fits; video with sound or audio is `too_large` | only `silent`, `automatic=false` |
 | Image | one image option, `automatic=true` |
 | Unknown sizes only | unknown-size candidates used; known-size candidates preferred when present |
 

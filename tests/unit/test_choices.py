@@ -141,8 +141,10 @@ def assert_guarantees(choices: Any, options: list[FormatOption], result: Any) ->
         assert str(kind) in KIND_ORDER
         assert str(kind) not in kinds
         assert reason in ALLOWED_MISSING
-    # automatic iff exactly one option.
-    assert result.automatic is (len(kept) == 1)
+    # automatic iff exactly one option, except a lone silent video whose sound was too large.
+    sound_too_large = "too_large" in (result.missing.get("video"), result.missing.get("audio"))
+    held = kinds == ["silent"] and sound_too_large
+    assert result.automatic is (len(kept) == 1 and not held)
 
 
 def youtube_like() -> list[FormatOption]:
@@ -310,6 +312,7 @@ def test_all_video_candidates_over_limit_are_too_large(excluded: bool) -> None:
     assert list(kinds) == ["audio"]
     assert result.missing["video"] == "too_large"
     assert result.missing["silent"] == "too_large"
+    assert result.automatic is True
 
 
 def test_linkedin_like_single_muxed_h264_aac_is_automatic() -> None:
@@ -334,6 +337,35 @@ def test_silent_source_offers_only_silent_automatically() -> None:
     assert result.automatic is True
     assert result.missing["video"] == "not_offered"
     assert result.missing["audio"] == "not_offered"
+
+
+@pytest.mark.parametrize(
+    ("sound_options", "missing_video", "missing_audio"),
+    [
+        # Long YouTube video (js6zXgxk0cQ): every stream with sound is over the limit.
+        (
+            [video(1, "136+139", width=1280, height=720, size=90 * MB, size_kind="estimated", excluded=True),
+             audio(2, "139", bitrate=48.8, size=66 * MB, excluded=True)],
+            "too_large", "too_large",
+        ),
+        ([video(1, "18", width=640, height=360, size=300 * MB, excluded=True)], "too_large", "not_offered"),
+        (
+            [video(1, "248+251", vcodec="vp9", extension="webm", width=1920, height=1080, size=9 * MB),
+             audio(2, "251", acodec="opus", extension="webm", size=66 * MB, excluded=True)],
+            "not_offered", "too_large",
+        ),
+    ],
+)
+def test_lone_silent_choice_waits_for_a_tap_when_sound_was_too_large(
+    sound_options: list[FormatOption], missing_video: str, missing_audio: str
+) -> None:
+    choices = load()
+    options = [silent(0, "133", width=426, height=240, size=38 * MB), *sound_options]
+    result = run(choices, options)
+    assert [option.source_format_id for option in result.options] == ["133"]
+    assert result.missing["video"] == missing_video
+    assert result.missing["audio"] == missing_audio
+    assert result.automatic is False
 
 
 def test_image_returns_single_image_automatically() -> None:
@@ -475,6 +507,8 @@ def test_audio_all_over_limit_is_too_large() -> None:
     result = run(choices, options)
     assert list(by_kind(choices, result)) == ["video"]
     assert result.missing["audio"] == "too_large"
+    # A lone choice with sound stays automatic even when another kind was too large.
+    assert result.automatic is True
 
 
 def test_excluded_options_are_never_kept() -> None:

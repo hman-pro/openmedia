@@ -80,7 +80,11 @@ def choose(options: Sequence[FormatOption], *, media_kind: MediaKind | str, max_
 
 def _result(kept: list[FormatOption], missing: dict[ChoiceKind, str]) -> ChoiceSet:
     rebound = tuple(replace(option, option_id=index) for index, option in enumerate(kept))
-    return ChoiceSet(options=rebound, missing=MappingProxyType(missing), automatic=len(rebound) == 1)
+    # A lone silent video is sent unasked only when the source has no sound to offer; if the
+    # sound was dropped as too large, the person decides whether a silent video is worth it.
+    sound_too_large = TOO_LARGE in (missing.get(ChoiceKind.VIDEO), missing.get(ChoiceKind.AUDIO))
+    automatic = len(rebound) == 1 and not (kind_of(rebound[0]) is ChoiceKind.SILENT and sound_too_large)
+    return ChoiceSet(options=rebound, missing=MappingProxyType(missing), automatic=automatic)
 
 
 def _selectable(option: FormatOption) -> bool:

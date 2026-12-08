@@ -129,6 +129,8 @@ to the tree at `cb50757`.
   Holding the reservation removes that window and the need for a new busy message.
 - **Alternatives rejected**: Calling `publish_preview` then `claim_selection` from the
   workflow (race described above); showing a single button anyway (clarified away, Q4 → B).
+- **Amended 2026-12-08**: a lone `silent` choice whose sound was `too_large` is not automatic
+  and uses `publish_preview` with one button; see [2026-12-08 amendment](../../docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md).
 
 ## R9. Status and failure wording
 

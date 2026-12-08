@@ -178,6 +178,32 @@ def test_automatic_choice_set_renders_card_without_keyboard() -> None:
     assert rendered.text == card_text(meta, choice_set, "Video — only version available, downloading…")
 
 
+def test_lone_silent_video_whose_sound_was_too_large_gets_one_button() -> None:
+    from openmedia.bot import build_card
+    from openmedia.models import FormatOption
+
+    def option(option_id: int, format_id: str, media_type: str, size: int, acodec: str) -> FormatOption:
+        return FormatOption(
+            option_id=option_id, adapter="fixture", source_format_id=format_id, media_type=media_type,
+            extension="mp4" if media_type == "video" else "m4a",
+            mime_type="video/mp4" if media_type == "video" else "audio/mp4", height=240,
+            includes_audio=(acodec != "none") if media_type == "video" else None,
+            size_bytes=size, size_kind="exact",
+            transport_ref={"vcodec": "avc1.4d4015" if media_type == "video" else "none", "acodec": acodec},
+        )
+
+    options = [
+        option(0, "133", "video", 38_352_170, "none"),
+        option(1, "18", "video", LIMIT + 1, "mp4a.40.2"),
+        option(2, "139", "audio", 65_758_212, "mp4a.40.5"),
+    ]
+    choice_set = choose(options, media_kind="video", max_file_bytes=LIMIT)
+    meta = metadata(title_or_caption="Three hours", duration_seconds=10_784.0)
+    rendered = build_card(REQUEST_ID, meta, choice_set)
+    assert [[button.text for button in row] for row in rendered.keyboard.inline_keyboard] == [["Video (no sound)"]]
+    assert rendered.text.splitlines() == ["Three hours", "2:59:44", "Too large to send: Video, Audio only."]
+
+
 def test_card_has_at_most_three_lines_besides_the_title_sc001(youtube) -> None:
     from openmedia.bot import build_card
 
