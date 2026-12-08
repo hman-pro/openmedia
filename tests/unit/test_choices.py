@@ -312,6 +312,7 @@ def test_all_video_candidates_over_limit_are_too_large(excluded: bool) -> None:
     assert list(kinds) == ["audio"]
     assert result.missing["video"] == "too_large"
     assert result.missing["silent"] == "too_large"
+    assert result.automatic is True
 
 
 def test_linkedin_like_single_muxed_h264_aac_is_automatic() -> None:
@@ -506,6 +507,8 @@ def test_audio_all_over_limit_is_too_large() -> None:
     result = run(choices, options)
     assert list(by_kind(choices, result)) == ["video"]
     assert result.missing["audio"] == "too_large"
+    # A lone choice with sound stays automatic even when another kind was too large.
+    assert result.automatic is True
 
 
 def test_excluded_options_are_never_kept() -> None:

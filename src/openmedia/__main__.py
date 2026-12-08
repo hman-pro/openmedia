@@ -390,7 +390,7 @@ class RuntimeCallbacks:
     async def preview(self, request: DownloadRequest, result: InspectResult, choice_set: ChoiceSet) -> int:
         if request.status_message_id is None:
             raise RuntimeError("the card needs the request's Checking link… message")
-        # A single video choice starts downloading without a tap, so its card is published
+        # An automatic choice starts downloading without a tap, so its card is published
         # already carrying that first status line (contracts/telegram-bot.md "Automatic delivery").
         first_status = (status_text(choice_label(kind_of(choice_set.options[0])), "downloading", automatic=True, media_kind=result.metadata.media_kind)
             if choice_set.automatic else None)

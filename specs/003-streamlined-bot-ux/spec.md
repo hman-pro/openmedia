@@ -36,6 +36,8 @@ modes, limits, deadlines, busy/expiry rules, and failure meanings from 001 remai
   progress; the chat ends with the card and the delivered file.
 - Q: With only one available video choice, wait for a tap or send at once? → A: Send at
   once; the card shows no buttons and states it is sending the only available version.
+  (Amended 2026-12-08: not when that choice is "Video (no sound)" because the versions with
+  sound were too large; see [2026-12-08 amendment](../../docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md).)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -164,7 +166,8 @@ that its text changes through the stages, and that it ends showing the outcome.
 - **FR-002a**: When exactly one video choice is available, the bot MUST start delivering it
   without waiting for a tap, show no buttons, and name the choice on the card (e.g.,
   "Video — only version available, downloading…"). With two or three choices, an explicit
-  tap remains required.
+  tap remains required. Exception (amended 2026-12-08): a lone "Video (no sound)" whose
+  sound was dropped as too large shows its one button and waits for a tap; see [2026-12-08 amendment](../../docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md).
 - **FR-003**: Choice buttons MUST carry the plain label of the choice, never a number or a
   technical format description.
 - **FR-004**: "Video" and "Video (no sound)" MUST each be a mobile-friendly version: the
@@ -218,7 +221,7 @@ that its text changes through the stages, and that it ends showing the outcome.
   besides the title.
 - **SC-002**: A user gets a video, silent video, or audio file with exactly 1 tap after
   sending the link when two or three choices are offered, and with 0 taps when only one is,
-  in 100% of requests.
+  in 100% of requests (except the FR-002a lone silent video exception, which takes 1 tap).
 - **SC-003**: A user gets a picture with 0 taps after sending an image link.
 - **SC-004**: Each successful request leaves exactly 2 bot messages in the chat: for video,
   the preview card and the delivered file; for images, the status message and the picture.

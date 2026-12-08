@@ -145,3 +145,19 @@ Findings for a later release (pre-existing, 008 follow-up item 7): a tap that ar
 before the card is recorded is answered "stale"; a checking-stage `internal` failure
 repeats its first sentence. The merged-video audio tie-break and Opus-on-iOS limitations
 above were not re-tested.
+
+## Lone silent video waits for a tap — 2026-12-08
+
+Amendment from [the 2026-12-08 design](../../docs/superpowers/specs/2026-12-08-no-automatic-silent-video-design.md).
+A 3-hour public YouTube video (10,784 s; smallest audio 65,758,212 bytes, every stream with
+sound over the 50,000,000-byte cap) used to arrive automatically as a 240p video without
+sound. Dev bot on branch `no-automatic-silent-video`, e2e test account, temporary live
+checks (not kept in the suite, since the link stays out of the repo):
+
+| Check | Result |
+|---|---|
+| Card | **pass**: title, `2:59:44`, `Too large to send: Video, Audio only.`, one `Video (no sound)` button; nothing sent without a tap |
+| Tap | **pass**: `Video (no sound) — downloading…` → `sending…` → `sent.` (no "only version available"); one video delivered |
+| Bot log | no traceback, no token-like string; stopped with one TERM (`reason=signal`) |
+
+Controlled suite: 1577 passed.

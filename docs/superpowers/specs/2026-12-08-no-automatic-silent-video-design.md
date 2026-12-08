@@ -54,6 +54,9 @@ tap.
   `automatic=false`") and a guarantee line.
 - 003 `contracts/telegram-bot.md`, "Automatic delivery": the one-choice bullet gets the
   exception.
+- 003 `data-model.md` (ChoiceSet `automatic`), `spec.md` (Q4 clarification, FR-002a,
+  SC-002), `research.md` R8: amendment lines.
+- 003 `validation.md`: the live check.
 
 ## Calls I made (please check)
 
