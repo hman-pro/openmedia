@@ -4,6 +4,10 @@
   "extractor_key": "Youtube",
   "title": "Sanitized track",
   "uploader": "Example creator",
+  "artist": "Example Artist",
+  "artists": [
+    "Example Artist"
+  ],
   "duration": 12,
   "live_status": "not_live",
   "formats": [
@@ -56,5 +60,37 @@
       "filesize": 700
     }
   ],
-  "thumbnail": "https://images.example.invalid/art.jpg"
+  "thumbnail": "https://images.example.invalid/art.jpg",
+  "thumbnails": [
+    {
+      "url": "https://i.ytimg.example.invalid/vi_webp/fixtureYT01/default.webp",
+      "width": 120,
+      "height": 90
+    },
+    {
+      "url": "https://i.ytimg.example.invalid/vi/fixtureYT01/mqdefault.jpg",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "url": "https://i.ytimg.example.invalid/vi_webp/fixtureYT01/mqdefault.webp",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "url": "https://i.ytimg.example.invalid/vi/fixtureYT01/hqdefault.jpg?sqp=small",
+      "width": 246,
+      "height": 138
+    },
+    {
+      "url": "https://i.ytimg.example.invalid/vi/fixtureYT01/hqdefault.jpg?sqp=large",
+      "width": 336,
+      "height": 188
+    },
+    {
+      "url": "https://i.ytimg.example.invalid/vi_webp/fixtureYT01/sddefault.webp",
+      "width": 640,
+      "height": 480
+    }
+  ]
 }

@@ -17,13 +17,13 @@ from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, Tele
 from openmedia.media_titles import DeliveryLabels, derive_media_titles
 from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaType
 from openmedia.network import FileBoundaryError, ResponseTooLarge, validate_owned_file
-from openmedia.sources import DownloadResult
+from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, DownloadResult
 
 
 # Telegram's audio-thumbnail limits (Bot API sendAudio "thumbnail"): JPEG, under 200 kB, at
 # most 320 px on each side. A cover outside them is dropped, never re-encoded (009 R8).
-COVER_MAX_BYTES = 200_000
-COVER_MAX_SIDE = 320
+COVER_MAX_BYTES = AUDIO_COVER_MAX_BYTES
+COVER_MAX_SIDE = AUDIO_COVER_MAX_SIDE
 COVER_NAME = "thumbnail.jpg"
 # Start-of-frame markers carry the dimensions; C4 (DHT), C8 (JPG) and CC (DAC) share the range.
 _SOF_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}

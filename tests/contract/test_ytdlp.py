@@ -579,3 +579,49 @@ def test_soundcloud_relative_pieces_resolve_against_the_redirected_playlist_addr
     reference = {"url": "https://playback.example.invalid/aac_160k/playlist.m3u8", "protocol": "hls"}
     YtDlpAdapter._download_hls(request, reference, tmp_path / "selected.m4a", transport=Transport())
     assert seen["pieces"] == ("https://cdn2.example.invalid/moved/init.mp4", "https://cdn2.example.invalid/moved/seg-0.m4s")
+
+
+def test_youtube_music_cover_url_choice() -> None:
+    info = load("youtube-music.json")
+    metadata = normalize_info(info, max_file_bytes=50_000_000, source_route=music_route()).metadata
+    assert metadata.cover_url == "https://i.ytimg.example.invalid/vi/fixtureYT01/mqdefault.jpg"
+    assert metadata.thumbnail_url == info["thumbnail"]
+
+
+@pytest.mark.parametrize("thumbnails", [
+    [],
+    [{"url": "https://i.ytimg.example.invalid/a.jpg"}],
+    [{"url": "https://i.ytimg.example.invalid/a.webp", "width": 320, "height": 180}],
+    [{"url": "https://i.ytimg.example.invalid/a.jpg", "width": 336, "height": 188}],
+    [{"url": "https://i.ytimg.example.invalid/a.jpg", "width": "320", "height": 180}],
+    [{"url": "http://i.ytimg.example.invalid/a.jpg", "width": 320, "height": 180}],
+    "not a list",
+])
+def test_youtube_music_without_small_jpeg_has_no_cover(thumbnails) -> None:
+    info = load("youtube-music.json")
+    info["thumbnails"] = thumbnails
+    assert normalize_info(info, max_file_bytes=50_000_000, source_route=music_route()).metadata.cover_url is None
+
+
+def test_ordinary_youtube_and_soundcloud_have_no_cover_url() -> None:
+    assert normalize_info(load("youtube-music.json"), max_file_bytes=50_000_000).metadata.cover_url is None
+    soundcloud = normalize_info(load("soundcloud-hls-aac.json"), max_file_bytes=50_000_000, source_route=soundcloud_route())
+    assert soundcloud.metadata.cover_url is None
+
+
+@pytest.mark.parametrize(("change", "expected"), [
+    ({}, "Example Artist"),
+    ({"artists": ["A", "B"]}, "A, B"),
+    ({"artists": [" A ", "", None, 3, "B"]}, "A, B"),
+    ({"artists": [], "artist": "Solo"}, "Solo"),
+    ({"artists": "not a list", "artist": "Solo"}, "Solo"),
+    ({"artists": [None, 3], "artist": None}, "Example creator"),
+])
+def test_music_creator_prefers_artists(change, expected) -> None:
+    info = load("youtube-music.json")
+    info.update(change)
+    assert normalize_info(info, max_file_bytes=50_000_000, source_route=music_route()).metadata.creator == expected
+
+
+def test_ordinary_youtube_creator_is_still_the_uploader() -> None:
+    assert normalize_info(load("youtube-music.json"), max_file_bytes=50_000_000).metadata.creator == "Example creator"

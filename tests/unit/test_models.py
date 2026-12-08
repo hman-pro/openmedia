@@ -198,6 +198,15 @@ def test_audio_metadata_retains_supplied_text_and_artwork() -> None:
     )
     assert (metadata.title_or_caption, metadata.creator, metadata.duration_seconds) == ("Track", "Artist", 42)
     assert metadata.thumbnail_url == "https://example.invalid/art.jpg"
+    assert metadata.cover_url is None
+
+
+def test_audio_metadata_cover_url_is_validated_like_the_thumbnail() -> None:
+    base = dict(platform="youtube", canonical_url="https://music.youtube.com/watch?v=abcDEF12345",
+        media_id="abcDEF12345", media_kind="audio")
+    assert MediaMetadata(**base, cover_url="https://example.invalid/cover.jpg").cover_url == "https://example.invalid/cover.jpg"
+    with pytest.raises(ValueError, match="cover_url"):
+        MediaMetadata(**base, cover_url="not a url")
 
 
 @pytest.mark.parametrize(("changes", "message"), [

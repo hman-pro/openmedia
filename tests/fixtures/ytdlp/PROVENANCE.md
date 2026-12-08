@@ -32,3 +32,7 @@ Structural subsets of the credential-free SoundCloud inspections from 2026-12-06
 
 IDs, slugs, titles, uploaders and every URL are invented. No signed URL or client ID is
 included.
+
+2026-12-08: `youtube-music.json` gained `artist`, `artists` and a `thumbnails` list whose
+sizes, extensions and `.jpg`/`.webp` mix mirror a live YouTube Music inspection made that
+day with the pinned yt-dlp. Names and hosts are invented.

@@ -16,6 +16,9 @@ from openmedia.models import FormatOption, MediaMetadata
 MAX_INSPECTION_RESULT_BYTES = 2 * 1024 * 1024
 MAX_METADATA_BYTES = 8 * 1024 * 1024
 MAX_THUMBNAIL_BYTES = 1024 * 1024
+# Telegram's sendAudio thumbnail: JPEG, under 200 kB, at most 320 px on each side (009 R8).
+AUDIO_COVER_MAX_BYTES = 200_000
+AUDIO_COVER_MAX_SIDE = 320
 _REQUEST_ID = re.compile(r"^[0-9a-f]{32}$")
 _YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 _INSTAGRAM_ID = re.compile(r"^[A-Za-z0-9_-]{5,64}$")

@@ -17,10 +17,12 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Any, Mapping
+from urllib.parse import urlsplit
 
 from openmedia.models import Availability, FormatOption, MediaKind, MediaMetadata, SizeKind
 from openmedia.presentation import sort_options
 from openmedia.sources import (
+    AUDIO_COVER_MAX_SIDE,
     DownloadInput,
     DownloadResult,
     EXPIRED_URL,
@@ -233,6 +235,35 @@ def _soundcloud_cover(info: Mapping[str, Any]) -> str | None:
     return _text(info.get("thumbnail"))
 
 
+def _small_jpeg_cover(info: Mapping[str, Any]) -> str | None:
+    """The largest listed JPEG whose sides both fit Telegram's audio cover (≤ 320 px)."""
+    thumbnails = info.get("thumbnails")
+    if not isinstance(thumbnails, list):
+        return None
+    best: tuple[int, str] | None = None
+    for item in thumbnails:
+        if not isinstance(item, Mapping):
+            continue
+        url, width, height = _text(item.get("url")), item.get("width"), item.get("height")
+        if url is None or not url.startswith("https://") or not urlsplit(url).path.lower().endswith(".jpg"):
+            continue
+        if not all(type(side) is int and 1 <= side <= AUDIO_COVER_MAX_SIDE for side in (width, height)):
+            continue
+        if best is None or width * height > best[0]:
+            best = (width * height, url)
+    return best[1] if best else None
+
+
+def _music_artist(info: Mapping[str, Any]) -> str | None:
+    """yt-dlp's credited artists, which avoid auto-generated "Artist - Topic" uploaders."""
+    artists = info.get("artists")
+    if isinstance(artists, list):
+        names = [name.strip() for name in artists if isinstance(name, str) and name.strip()]
+        if names:
+            return ", ".join(names)
+    return _text(info.get("artist"))
+
+
 def _range_bytes(item: Mapping[str, Any]) -> int | None:
     # yt-dlp's own YouTube download size per request; a whole-file GET is throttled upstream.
     options = item.get("downloader_options")
@@ -277,10 +308,12 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         canonical_url=canonical_url,
         media_id=media_id,
         title_or_caption=_text(info.get("title") or info.get("description")),
-        creator=_text(info.get("uploader") or info.get("channel") or info.get("creator")),
+        creator=(_music_artist(info) if music else None)
+        or _text(info.get("uploader") or info.get("channel") or info.get("creator")),
         duration_seconds=float(duration) if duration is not None else None,
         thumbnail_url=_soundcloud_cover(info) if soundcloud else _text(info.get("thumbnail")),
         media_kind=MediaKind.AUDIO if music else MediaKind.VIDEO,
+        cover_url=_small_jpeg_cover(info) if music and platform == "youtube" else None,
     )
 
     formats_value = info.get("formats")
