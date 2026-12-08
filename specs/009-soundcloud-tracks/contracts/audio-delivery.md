@@ -12,10 +12,12 @@ This contract extends the 001/003 Telegram contracts and feature 006 titles.
 
 ## Delivery (`delivery._send`)
 
+Amended 2026-12-08 ([design](../../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md)): YouTube Music M4A/MP3 joined this path.
+
 | Condition | Telegram method |
 |---|---|
-| `request.metadata.platform == "soundcloud"` and the selected option is `audio` | `send_audio` |
-| YouTube Music audio (unchanged) | `send_document` |
+| music route (`metadata.media_kind == audio`: SoundCloud or YouTube Music), the selected option is `audio`, and the file is `.m4a` or `.mp3` | `send_audio` |
+| other music-route audio (e.g. YouTube Music WebM/Opus fallback) | `send_document` |
 | video or silent video (unchanged) | `send_video` |
 | everything else (unchanged) | `send_document` |
 
@@ -23,10 +25,11 @@ This contract extends the 001/003 Telegram contracts and feature 006 titles.
 - `audio`: the downloaded file, unchanged.
 - `caption`, `filename`, `parse_mode=None`, timeouts: the same as other methods.
 - `title`: the source title, when present.
-- `performer`: the uploader, when present.
+- `performer`: `metadata.creator`, when present (YouTube Music: credited artists first).
 - `duration`: whole seconds, the measured duration first.
-- `thumbnail`: the request's `thumbnail.jpg`, only when it passes the cover check. No
-  thumbnail otherwise.
+- `thumbnail`: the request's `cover.jpg` if it passes the cover check, else its
+  `thumbnail.jpg` if that passes. No thumbnail otherwise. `cover.jpg` is fetched during
+  inspection from `MediaMetadata.cover_url` (YouTube Music only; JPEG responses only).
 
 Cover check, pure Python, read-only:
 - the file is a regular file inside the owned request directory;

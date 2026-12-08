@@ -35,6 +35,8 @@ invalid: the user must submit a fresh link. If capacity is full, preserve the cu
 
 `platform`, `canonical_url`, and `media_id` identify the item. Optional `title_or_caption`,
 `creator`, `duration_seconds`, and `thumbnail_url` carry available descriptive information.
+Optional `cover_url` (added 2026-12-08) names a small JPEG for Telegram's audio player,
+fetched beside the card thumbnail; it is validated like `thumbnail_url`.
 Duration is nonnegative and absent for images. Escape user-visible strings; truncate preview
 text without changing the source identity. Never infer a creator or title from missing data.
 

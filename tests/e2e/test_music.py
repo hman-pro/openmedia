@@ -1,4 +1,4 @@
-"""YouTube Music: one automatic native audio document; context and offset keep the track."""
+"""YouTube Music: one automatic native audio track in the music player; context and offset keep the track."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ async def test_plain_context_and_offset_links_deliver_the_same_whole_track(chat,
         assert any(e["text"].endswith("Audio only — downloading…") for e in result.events), name
         assert result.final_status == "Audio only — sent.", (name, result.final_status)
         assert len(result.files) == 1 and result.files[0].mime == "audio/mp4", name
+        assert result.files[0].kind == "audio", (name, result.files[0].kind)
         digests[name] = result.files[0].sha256
     assert len(set(digests.values())) == 1, digests
 

@@ -87,6 +87,8 @@ class MediaMetadata:
     thumbnail_url: str | None = None
     media_count: int = 1
     media_kind: MediaKind | str = MediaKind.VIDEO
+    # A small JPEG for Telegram's audio player, fetched beside the card thumbnail.
+    cover_url: str | None = None
 
     def __post_init__(self) -> None:
         if not self.platform or not self.media_id:
@@ -106,6 +108,8 @@ class MediaMetadata:
             raise ValueError("collection metadata must identify multiple media items")
         if self.thumbnail_url is not None:
             _source_url(self.thumbnail_url, "thumbnail_url")
+        if self.cover_url is not None:
+            _source_url(self.cover_url, "cover_url")
         for field_name in ("title_or_caption", "creator"):
             value = getattr(self, field_name)
             if value is not None and not value.strip():

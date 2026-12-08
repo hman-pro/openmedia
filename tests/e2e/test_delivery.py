@@ -21,7 +21,7 @@ DELIVERIES = [
     ("linkedin-video", (), "video", "video/mp4"),
     ("linkedin-image", (), "document", "image/jpeg"),
     ("instagram-video", (), "video", "video/mp4"),
-    ("youtube-music", (), "document", "audio/mp4"),
+    ("youtube-music", (), "audio", "audio/mp4"),
 ]
 
 

@@ -16,6 +16,11 @@ from openmedia.models import FormatOption, MediaMetadata
 MAX_INSPECTION_RESULT_BYTES = 2 * 1024 * 1024
 MAX_METADATA_BYTES = 8 * 1024 * 1024
 MAX_THUMBNAIL_BYTES = 1024 * 1024
+# Telegram's sendAudio thumbnail: JPEG, under 200 kB, at most 320 px on each side (009 R8).
+AUDIO_COVER_MAX_BYTES = 200_000
+AUDIO_COVER_MAX_SIDE = 320
+# The audio-player cover, fetched during inspection beside the card thumbnail.
+COVER_FILE = "cover.jpg"
 _REQUEST_ID = re.compile(r"^[0-9a-f]{32}$")
 _YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 _INSTAGRAM_ID = re.compile(r"^[A-Za-z0-9_-]{5,64}$")
@@ -697,7 +702,13 @@ def fetch_optional_thumbnail(
     *,
     transport: GuardedTransport,
 ) -> InspectResult:
-    """Fetch a distinct optional thumbnail; omission/failure never fails inspection."""
+    """Fetch the optional card thumbnail and audio cover; omission/failure never fails inspection."""
+    result = _fetch_optional_card(result, request, transport=transport)
+    _fetch_optional_cover(result.metadata.cover_url, request, transport=transport)
+    return result
+
+
+def _fetch_optional_card(result: InspectResult, request: InspectInput, *, transport: GuardedTransport) -> InspectResult:
     url = result.metadata.thumbnail_url
     if not url:
         return result
@@ -721,7 +732,21 @@ def fetch_optional_thumbnail(
         return result
 
 
+def _fetch_optional_cover(url: str | None, request: InspectInput, *, transport: GuardedTransport) -> None:
+    """Save a JPEG audio cover as ``COVER_FILE``; anything else leaves no file."""
+    if not url:
+        return
+    try:
+        response = transport.fetch(url, limit=request.thumbnail_limit, deadline=request.deadline)
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+        if 200 <= response.status < 300 and content_type == "image/jpeg" and response.body.startswith(b"\xff\xd8\xff"):
+            (request.work_directory / COVER_FILE).write_bytes(response.body)
+    except Exception:
+        return
+
+
 __all__ = [
+    "COVER_FILE",
     "DownloadInput",
     "DownloadResult",
     "ErrorCategory",
