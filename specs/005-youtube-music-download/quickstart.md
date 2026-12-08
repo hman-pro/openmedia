@@ -24,7 +24,7 @@ clocks. It must not connect to a source or wait on wall-clock sleeps. See the th
 
 | Scenario | Expected evidence |
 | --- | --- |
-| Public music watch, several audio versions | One best eligible native document, zero taps, no keyboard |
+| Public music watch, several audio versions | One best eligible native file (music-player audio for M4A/MP3 since 2026-12-08), zero taps, no keyboard |
 | Same track with list/si/index/radio/t context | Same whole item, no other item inspected |
 | Extractor reports ordinary YouTube canonical URL | Music canonical URL and AUDIO survive serialization and refresh |
 | Metadata/artwork missing | Existing text/card fallback; successful file still delivered |
@@ -64,9 +64,10 @@ success do not prove anonymous live download availability.
 
 Run `scripts/dev.sh`. In a private chat, share one public music track, then the same track
 with playlist context, a collection-only link, and an ordinary YouTube video link. Verify
-music sends a document automatically with card progress, context does not download more
+music sends one file automatically with card progress (an M4A/MP3 track arrives in the
+music player with title, artist and cover since 2026-12-08, [design](../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md)), context does not download more
 tracks, collection-only gives guidance, and the ordinary link retains video choices.
-Download the received document and compare its bytes against the same selected native
+Download the received file and compare its bytes against the same selected native
 source sample where available. Observe failure and retry wording without exposing secrets.
 
 ## Container and release gate

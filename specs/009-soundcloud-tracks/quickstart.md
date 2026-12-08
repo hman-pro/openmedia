@@ -17,7 +17,8 @@ Expected:
 - The segmented download writes the exact concatenation and enforces cumulative limits.
 - Expiry refresh restarts from piece one.
 - `preview_only` is raised for preview-only fixtures.
-- Delivery calls `send_audio` with metadata for SoundCloud and `send_document` for YouTube Music.
+- Delivery calls `send_audio` with metadata for SoundCloud, and since 2026-12-08 for YouTube Music
+  M4A/MP3 too ([design](../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md)); other music formats use `send_document`.
 - Every pre-existing test passes unchanged.
 
 ## 2. Live source matrix (opt-in)

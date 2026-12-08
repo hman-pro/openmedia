@@ -245,7 +245,12 @@ def _small_jpeg_cover(info: Mapping[str, Any]) -> str | None:
         if not isinstance(item, Mapping):
             continue
         url, width, height = _text(item.get("url")), item.get("width"), item.get("height")
-        if url is None or not url.startswith("https://") or not urlsplit(url).path.lower().endswith(".jpg"):
+        try:
+            parts = urlsplit(url) if url is not None else None
+        except ValueError:
+            continue
+        if (parts is None or parts.scheme != "https" or not parts.hostname or parts.username is not None
+                or parts.password is not None or not parts.path.lower().endswith(".jpg")):
             continue
         if not all(type(side) is int and 1 <= side <= AUDIO_COVER_MAX_SIDE for side in (width, height)):
             continue
@@ -308,7 +313,7 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         canonical_url=canonical_url,
         media_id=media_id,
         title_or_caption=_text(info.get("title") or info.get("description")),
-        creator=(_music_artist(info) if music else None)
+        creator=(_music_artist(info) if music and platform == "youtube" else None)
         or _text(info.get("uploader") or info.get("channel") or info.get("creator")),
         duration_seconds=float(duration) if duration is not None else None,
         thumbnail_url=_soundcloud_cover(info) if soundcloud else _text(info.get("thumbnail")),

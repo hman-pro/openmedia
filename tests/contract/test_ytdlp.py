@@ -625,3 +625,21 @@ def test_music_creator_prefers_artists(change, expected) -> None:
 
 def test_ordinary_youtube_creator_is_still_the_uploader() -> None:
     assert normalize_info(load("youtube-music.json"), max_file_bytes=50_000_000).metadata.creator == "Example creator"
+
+
+def test_soundcloud_creator_stays_the_uploader_even_with_artists() -> None:
+    info = load("soundcloud-hls-aac.json")
+    info["artists"] = ["Publisher Credited Artist"]
+    info["artist"] = "Publisher Credited Artist"
+    metadata = normalize_info(info, max_file_bytes=50_000_000, source_route=soundcloud_route()).metadata
+    assert metadata.creator == "Example Artist"
+
+
+@pytest.mark.parametrize("url", ["https:///x.jpg", "https://user@i.ytimg.example.invalid/x.jpg",
+    "https://user:pw@i.ytimg.example.invalid/x.jpg", "https://[::1/x.jpg"])
+def test_malformed_cover_candidate_is_skipped_not_fatal(url) -> None:
+    info = load("youtube-music.json")
+    info["thumbnails"] = [{"url": url, "width": 320, "height": 180},
+        {"url": "https://i.ytimg.example.invalid/vi/fixtureYT01/hqdefault.jpg", "width": 246, "height": 138}]
+    metadata = normalize_info(info, max_file_bytes=50_000_000, source_route=music_route()).metadata
+    assert metadata.cover_url == "https://i.ytimg.example.invalid/vi/fixtureYT01/hqdefault.jpg"
