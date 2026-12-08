@@ -11,8 +11,12 @@ Existing private-chat, admission, busy, deadline, replacement, and callback isol
 3. Atomically claim the highest-ranked eligible audio option, then show
    `Audio only — downloading…` (do not say “only version available” for music).
 4. Reuse `Audio only — sending…` and `Audio only — sent.` as progress and completion.
-5. Deliver exactly one document file in its source format; final chat contains the card and
+5. Deliver exactly one file in its source format; final chat contains the card and
    file, subject to existing fallback presentation. Embedded tags/artwork stay unchanged.
+   (Amended 2026-12-08, [design](../../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md): an M4A or MP3 track is sent with
+   `send_audio` (title, performer, duration, optional cover) under the
+   [009 audio-delivery contract](../../009-soundcloud-tracks/contracts/audio-delivery.md);
+   any other audio format is still sent as a document.)
 
 Automatic status selection may use metadata.media_kind=AUDIO to suppress the ordinary
 single-video “only version available” wording. This is display behavior, not a new request
@@ -39,7 +43,7 @@ MP3, inline audio playback, or authenticated access.
 
 ## Media delivery titles (amended by 006)
 
-Every delivered video, silent video, audio document, YouTube Music document, and picture
+Every delivered video, silent video, audio document, YouTube Music audio, and picture
 document carries a plain caption and title-derived upload filename under the
 [006 Telegram delivery contract](../../006-media-delivery-titles/contracts/telegram-bot.md).
 Captions and safe filename stems have independent 64-code-point limits; complete

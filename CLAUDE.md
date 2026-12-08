@@ -29,7 +29,9 @@ rewrites it for every session in this checkout.
 Read `specs/005-youtube-music-download/tasks.md` and its contracts when changing music
 recognition, audio ranking, card status, failures or refresh. Music watch routes retain
 `music.youtube.com` identity and AUDIO through workers/refresh; only native audio options
-are ranked and one is automatically sent as a document. Music prefers eligible native
+are ranked and one is sent automatically: M4A/MP3 with `send_audio` (artist-first
+performer, ≤ 320 px JPEG `cover.jpg` from `cover_url`), anything else as a document
+(see `docs/superpowers/specs/2026-12-08-youtube-music-player-design.md`). Music prefers eligible native
 AAC in M4A/MP4, then falls back to all native audio; ordinary YouTube ranking is unchanged.
 Context never expands or truncates a track. Collection-only links are `music_collection`; missing native audio is
 `no_native_audio`. Music uses `Audio only — downloading…`, including when multiple
@@ -43,8 +45,8 @@ Read `specs/009-soundcloud-tracks/tasks.md` and its contracts when changing Soun
 recognition, `on.soundcloud.com` short links, HLS segment downloads, preview refusal or audio
 delivery. A track's identity is its lower-cased `artist/track` path plus any `s-<token>`
 (token case kept), never yt-dlp's numeric id. Tracks run the 005 automatic audio flow but are
-sent with `send_audio` (title, performer, duration, optional ≤ 200 kB ≤ 320 px JPEG cover);
-YouTube Music stays a document. Preview-only tracks are `preview_only`; the original-file
+sent with `send_audio` (title, performer, duration, optional ≤ 200 kB ≤ 320 px JPEG cover),
+as YouTube Music M4A/MP3 now is too. Preview-only tracks are `preview_only`; the original-file
 download needs a login and is never used. Other platforms keep `{"https"}` protocols and
 their extension set.
 
