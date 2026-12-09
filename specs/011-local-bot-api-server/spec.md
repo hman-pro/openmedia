@@ -30,7 +30,7 @@ ceiling, packaging, opt-in, workspace, rollback gap and updater approach during 
 
 - Q: How large is the local-mode workspace by default? → A: Twice the cap per worker: 2 × 536,870,912 × `max_workers` (2 GiB with the default 2 workers). The guide sizes the volume to match.
 - Q: How does the updater know a host is in local mode? → A: Both credential files are present at the host path the deployment guide names (the directory the container mounts read-only). Exactly one present is treated as local mode by the updater (no hosted calls) and reported once in the updater log; the bot itself refuses to start (FR-001).
-- Q: How long is a notice held when no local server is running? → A: Under 010's existing queue rules (the 20 most recent); held notices go out at the first updater run that finds the bot's server answering on the host's loopback address.
+- Q: How long is a notice held when no local server is running? → A: Under 010's existing queue rules (the 20 most recent); held notices go out at the first updater run whose send through the running bot succeeds (amended in planning, research R9).
 - Q: What does "not faster than about once a minute" mean for server restarts? → A: When the server exits, the bot waits until at least 60 s have passed since that server started before exiting with failure.
 - Q: What makes local-mode health mean "Telegram reachable"? → A: A successful poll through the bot's server counts only if the plan's live test (outbound traffic to Telegram blocked) shows the poll then fails or the health goes stale within the existing 90 s; otherwise health also requires a fresh signal from the server that its link to Telegram is up. Either way the live test is part of validation.
 
@@ -167,8 +167,7 @@ with the bot's credential.
 **The local server**
 
 - **FR-006**: The bot's own Bot API server MUST ship inside the existing image and run as a
-  child of the bot, reachable only from inside the container (and, for the updater, from the
-  host's loopback address only).
+  child of the bot, reachable only from inside the container.
 - **FR-007**: The credential MUST reach only the server process, never its command line, and
   MUST NOT appear in any log, console line, error text or `repr`. The server's own output MUST
   never reach the console or the diagnostic log.
@@ -195,10 +194,13 @@ with the bot's credential.
 
 - **FR-014**: On a host where either credential file is present, the updater MUST NOT call the
   hosted Bot API with the bot's credential, for any purpose.
-- **FR-015**: On such a host the updater MUST judge "the server can reach Telegram" from the
-  running bot's health, and MUST send notices through the bot's own server on the host's
-  loopback address. A notice due while that server is not running MUST be held (within 010's
-  queue limits) and sent once it runs.
+- **FR-015**: On such a host the updater MUST judge "the server can reach Telegram" by a request
+  to Telegram's hosted service that carries no credential, keep judging the release by the
+  container's health exactly as feature 010 does, and send notices through the running bot (which
+  uses its own server). A notice that cannot be sent (bot not running, or a version released
+  before this feature) MUST be held within 010's queue limits and sent at a later run.
+  *(Amended during planning, research R9: judging reachability from the bot's own health would
+  erase 010's outage-versus-broken-release distinction.)*
 - **FR-016**: On a host without the credential, the updater MUST behave as feature 010
   specifies.
 
