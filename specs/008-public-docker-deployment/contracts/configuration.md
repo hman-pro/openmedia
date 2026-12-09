@@ -92,6 +92,25 @@ or persistent media volume. It retains UID/GID 10001, init, read-only root,
 512 MiB `/tmp` tmpfs with noexec/nosuid, 30-second stop grace, and json-file console
 rotation at 10 MiB × 3. Work directory remains `/tmp/openmedia`.
 
+**Amendment (2026-12-09, feature 011)**: the "no source credential mounts or persistent media
+volume" sentence above is relaxed for local Bot API mode. The service adds a read-only mount of
+the operator's credential directory (host `./telegram-api` beside the compose file,
+i.e. `/opt/openmedia/telegram-api`, the directory the updater checks) at `OPENMEDIA_TELEGRAM_API_DIR` (`/run/openmedia/telegram-api`),
+holding `api_id` and `api_hash`; either file present turns local mode on. It also adds a named
+workspace volume `openmedia-work` at `/var/lib/openmedia/work` (`OPENMEDIA_LOCAL_WORK_DIR`),
+which holds no state beyond one container's life and is swept at start. The new variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OPENMEDIA_TELEGRAM_API_DIR` | `/run/openmedia/telegram-api` | Absolute path of the credential directory in the container |
+| `OPENMEDIA_LOCAL_MAX_FILE_BYTES` | `536870912` | Local-mode cap; positive, at most 536,870,912 |
+| `OPENMEDIA_LOCAL_WORKSPACE_BYTES` | 2 × cap × `OPENMEDIA_MAX_WORKERS` | Local-mode workspace; at least twice the cap |
+| `OPENMEDIA_LOCAL_WORK_DIR` | `/var/lib/openmedia/work` | Absolute; outside `OPENMEDIA_WORK_DIR`; not the diagnostic log directory |
+
+Read-only root, `/tmp` tmpfs, UID 10001 and the other restrictions are unchanged; the credential
+is never logged or passed to workers. Hosted mode ignores all of this. Full rules in
+`specs/011-local-bot-api-server/contracts/local-runtime.md`.
+
 Default diagnostics are off. An operator enabling them must explicitly provision
 feature 002's writable protected log mount; no default log volume is introduced.
 

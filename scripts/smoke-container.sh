@@ -7,7 +7,8 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 fixtures=$(mktemp -d "${TMPDIR:-/tmp}/openmedia-smoke.XXXXXXXX")
 name="openmedia-smoke-$$-${RANDOM}"
 volume="${name}-permissions"
-cleanup() { docker rm -f "$name" "${name}-fixture" >/dev/null 2>&1 || true; docker volume rm "$volume" >/dev/null 2>&1 || true; chmod -R u+rwX "$fixtures"; rm -rf "$fixtures"; }
+work_volume="${name}-work"
+cleanup() { docker rm -f "$name" "${name}-fixture" >/dev/null 2>&1 || true; docker volume rm "$volume" "$work_volume" >/dev/null 2>&1 || true; chmod -R u+rwX "$fixtures"; rm -rf "$fixtures"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -19,6 +20,7 @@ chmod 644 "$fixtures/valid" "$fixtures/malformed" "$fixtures/probe.py"
 # Docker Desktop bind sharing can hide mode-000 files as missing. Create the negative
 # secret on the Linux filesystem instead; it is still opened by UID 10001 in every check.
 docker volume create "$volume" >/dev/null
+docker volume create "$work_volume" >/dev/null
 docker run --rm --name "${name}-fixture" --network none --read-only --user 0:0 \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --mount "type=volume,source=$volume,target=/negative" "$image" python -c \
@@ -28,6 +30,7 @@ common=(--name "$name" --network none --user 10001:10001 --init --read-only
     --cpus 2 --memory 2g --tmpfs /tmp:rw,noexec,nosuid,size=536870912,mode=1777
     --stop-timeout 30 --log-driver json-file --log-opt max-size=10m --log-opt max-file=3
     --mount "type=volume,source=$volume,target=/negative,readonly"
+    --mount "type=volume,source=$work_volume,target=/var/lib/openmedia/work"
     --mount "type=bind,source=$fixtures,target=/probe,readonly"
     --mount "type=bind,source=$fixtures/valid,target=/run/secrets/telegram_bot_token,readonly")
 check() {
@@ -38,9 +41,10 @@ check() {
     docker start --attach "$name" > "$fixtures/output" 2>&1
     local attach_status=$?
     set -e
-    # Docker attach status is not authoritative; inspect the actual process exit.
+    # Docker attach status is not authoritative, and inspect can read the state before the
+    # exit is recorded; `docker wait` blocks until the container stops and returns its code.
     local actual
-    actual=$(docker inspect --format '{{.State.ExitCode}}' "$name")
+    actual=$(docker wait "$name")
     docker rm -f "$name" >/dev/null
     if [[ $actual != "$expected" ]]; then cat "$fixtures/output" >&2; echo "expected $expected, got $actual (attach $attach_status)" >&2; exit 1; fi
     if [[ -n $category ]]; then grep -F "$category" "$fixtures/output" >/dev/null; fi
@@ -69,7 +73,11 @@ assert c['Config']['StopTimeout'] == 30
 assert h['LogConfig'] == {'Type':'json-file','Config':{'max-size':'10m','max-file':'3'}}
 assert all(flag in h['Tmpfs']['/tmp'].split(',') for flag in ('noexec','nosuid','size=536870912'))
 assert not c['Config'].get('ExposedPorts') and not h.get('PortBindings')
-assert all(not m['RW'] for m in c['Mounts'] if m['Type'] in ('bind', 'volume'))
+# Exactly one writable mount: the named workspace volume. Everything else stays read-only.
+writable = [m for m in c['Mounts'] if m['RW']]
+assert [(m['Type'], m['Destination']) for m in writable] == [('volume', '/var/lib/openmedia/work')]
+assert all(not m['RW'] for m in c['Mounts'] if m['Type'] in ('bind', 'volume') and m['Destination'] != '/var/lib/openmedia/work')
+assert '/var/lib/openmedia/work' not in h.get('Tmpfs', {})
 assert {m['Destination'] for m in c['Mounts'] if m['Type'] == 'bind'} == {'/probe', '/run/secrets/telegram_bot_token'}
 print('effective production restrictions: pass')
 PY

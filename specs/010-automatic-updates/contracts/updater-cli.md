@@ -84,6 +84,21 @@ Reasons are fixed phrases (`not healthy within 180 seconds`, `stopped during the
 `the watch did not finish within 2 hours`, `the update was interrupted`,
 `the running image is not a verified release`). No exception text reaches a message.
 
+**Amendment (2026-12-09, feature 011)**: when `<deploy_dir>/telegram-api/api_id` or `api_hash`
+exists (local mode, tested with `lexists` at the start of every Telegram operation, never opened):
+
+- `status` adds a last line `telegram: local` (or `telegram: hosted`).
+- `install-check` skips the token-file checks and sends the test message through the running bot
+  (`docker compose … exec -T openmedia python -m openmedia --send-notice <chat_id>`, 30 s). If that
+  fails, exit 2 with `install-check: local mode needs the running bot (011 or later) to send messages`.
+- Every operator message is sent the same way; a failure leaves it in the outbox (20 most recent),
+  flushed at the next run.
+- Reachability is a token-less `HEAD https://api.telegram.org/` (any HTTP status, no redirects,
+  10 s, proxies ignored) at every call site that used `getMe`; the reason `Telegram was unreachable`
+  is unchanged. No request carrying the token is made and the token file is not read.
+
+See `specs/011-local-bot-api-server/contracts/updater-local-mode.md`.
+
 ## Journal
 
 One line per check to stdout (captured by journald), for example

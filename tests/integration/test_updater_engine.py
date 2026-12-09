@@ -507,3 +507,141 @@ def test_restarts_during_an_outage_in_the_watch_are_not_a_failure(tmp_path):
 
 def test_healthy_after_helper_is_monotonic():
     assert healthy_after(30)(29) == "starting" and healthy_after(30)(30) == "healthy"
+
+
+# ---------------------------------------------------------------- local mode (011 T015)
+
+def local(tmp_path, **kwargs):
+    return make_world(tmp_path, local=True, **kwargs)
+
+
+def test_local_mode_update_succeeds_and_announces_through_the_bot(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    assert world.engine.run() == "updated"
+    assert world.state()["left"]["version"] == tag(10)
+    assert len(world.messages()) == 1
+    argv, env, stdin, timeout = world.docker.notice_calls[0]
+    assert argv[8:] == ["exec", "-T", "openmedia", "python", "-m", "openmedia", "--send-notice", str(SENTINEL_CHAT)]
+    assert env == {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"} and timeout == 30 and stdin == world.messages()[0]
+
+
+def test_local_mode_probes_are_tokenless_heads_at_every_call_site(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    assert world.engine.run() == "updated"
+    assert world.net.requests and all(r == ("HEAD", "https://api.telegram.org/") for r in world.net.requests)
+    assert len(world.net.requests) > 3  # pre-swap gate, start wait, watch, ...
+    assert world.net.tokens_seen == []
+
+
+def test_local_mode_no_token_request_even_on_failing_paths(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.docker.health[image(10)] = lambda e: "starting"
+    assert world.engine.run() == "rolled_back"
+    assert world.net.tokens_seen == []
+    assert all("/bot" not in url for _, url in world.net.requests)
+
+
+def test_local_mode_telegram_unreachable_means_the_bot_is_not_stopped(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.net.reachable = lambda now: False
+    assert world.engine.run() == "telegram_unreachable"
+    assert [c[8] for c in mutating(world)] == ["pull", "run"]
+    assert world.docker.container.image == image(9) and world.docker.container.running
+
+
+def test_local_mode_a_broken_release_still_ends_failed(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.docker.health[image(10)] = lambda elapsed: "starting"
+    assert world.engine.run() == "rolled_back"
+    state = world.state()
+    assert state["failed"][tag(10)]["reason"] == "not healthy within 180 seconds"
+    assert world.docker.container.image == image(9)
+    assert len(world.messages()) == 1
+    assert world.engine.run() == "up_to_date"
+
+
+def test_local_mode_an_outage_is_still_not_blamed_on_the_release(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.docker.health[image(10)] = lambda elapsed: "starting"
+    swap = {}
+
+    def reachable(now):
+        if "at" not in swap:
+            if world.docker.container and world.docker.container.image == image(10):
+                swap["at"] = now
+            else:
+                return True
+        return False
+    world.net.reachable = reachable
+    assert world.engine.run() == "rolled_back"
+    assert world.state()["failed"] == {}
+    assert world.messages()[0].endswith("Telegram was unreachable. v0.1.0-preview.10 will be tried again later.")
+
+
+def test_local_mode_an_outage_during_the_watch_pauses_it_instead_of_failing(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    started = {}
+
+    def health(elapsed):
+        started.setdefault("t", world.clock.now() - elapsed)
+        if elapsed < 30:
+            return "starting"
+        return "unhealthy" if 160 <= elapsed < 490 else "healthy"
+
+    def reachable(now):
+        if "t" not in started:
+            return True
+        return not (100 <= now - started["t"] < 400)
+    world.docker.health[image(10)] = health
+    world.net.reachable = reachable
+    begin = world.clock.now()
+    assert world.engine.run() == "updated"
+    assert world.clock.now() - begin >= engine_module.WATCH + 300
+    assert world.net.tokens_seen == []
+
+
+def test_local_mode_notices_due_while_the_bot_is_stopped_are_held_and_flushed_next_run(tmp_path):
+    world = local(tmp_path, releases=[9])
+    state = world.store.load()
+    state["outbox"] = [{"kind": "paused", "text": "held", "created_at": "x"}]
+    world.store.save(state)
+    world.docker.container.running = False  # the bot is down: --send-notice has nothing to exec into
+    world.engine.run()
+    assert world.messages() == []
+    queued = [m["text"] for m in world.state()["outbox"]]
+    assert queued[0] == "held"  # a notice the run itself raised (operator stop) queues behind it
+    world.docker.container.running = True
+    world.engine.run()
+    assert world.messages() == queued
+    assert world.state()["outbox"] == []
+
+
+def test_local_mode_a_notice_that_fails_stays_queued_and_does_not_block_the_update(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.docker.notice_fails = True
+    assert world.engine.run() == "updated"
+    assert len(world.state()["outbox"]) == 1 and world.messages() == []
+    world.docker.notice_fails = False
+    world.engine.run()
+    assert len(world.messages()) == 1 and world.state()["outbox"] == []
+
+
+def test_local_mode_rollback_to_a_pre_011_container_keeps_the_notice_queued(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    world.docker.notice_images = {image(10)}   # only the candidate is 011 or later
+    world.docker.health[image(10)] = lambda elapsed: "starting"
+    assert world.engine.run() == "rolled_back"
+    assert world.docker.container.image == image(9)
+    assert world.messages() == []
+    assert len(world.state()["outbox"]) == 1
+    world.engine.run()
+    assert len(world.state()["outbox"]) == 1       # still pre-011: still queued
+    world.docker.notice_images = None
+    world.engine.run()
+    assert len(world.messages()) == 1 and world.state()["outbox"] == []
+
+
+def test_local_mode_never_reads_the_token_file(tmp_path):
+    world = local(tmp_path, releases=[9, 10])
+    assert not (world.deploy_dir / "token").exists()
+    assert world.engine.run() == "updated"

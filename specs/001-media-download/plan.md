@@ -46,7 +46,7 @@ in 95% of 20 eligible requests; SC-003 delivery within 2 minutes for eligible fi
 
 **Constraints**: Source-encoded streams only; no transcoding, re-encoding, or conversion. One
 video and one audio stream may be merged by stream copy when the projected size fits. No
-credentials, playlists, or multi-item posts. Application delivery cap 50,000,000 bytes. Inspection 60s,
+credentials, playlists, or multi-item posts. Application delivery cap 50,000,000 bytes (amended 2026-12-09 by 011: the hosted-mode cap; local mode raises it to 536,870,912, see `specs/011-local-bot-api-server/contracts/local-runtime.md`). Inspection 60s,
 selection expiry 900s, selected download plus sending 600s, cleanup within 900s. Public bot
 access with one active request per user and no silent job queue.
 

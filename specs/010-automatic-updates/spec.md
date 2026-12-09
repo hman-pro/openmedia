@@ -27,6 +27,11 @@ Answered by the maintainer under the operator's working agreement. The two produ
 - Q: When does a previous version "keep crashing" during a rollback? → A: When it is not running 180 seconds after start, or exits or restarts 3 or more times within 10 minutes of start.
 - Q: How many undelivered messages are kept? → A: The 20 most recent; older ones are dropped from the queue but stay in the server's outcome record.
 - Q: What does "the server can reach Telegram" mean? → A: The server can complete an authenticated Bot API call with the deployment's credential that does not read updates (so it never competes with the bot's polling).
+  **Amendment (2026-12-09, feature 011)**: when the host is in local mode (a `telegram-api/api_id`
+  or `api_hash` file exists in the deploy directory), it means the token-less `HEAD
+  https://api.telegram.org/` returns any HTTP status (no redirects, 10 s, proxies ignored), because
+  the bot's local server holds the hosted session and a hosted call with the token must not be made.
+  See `specs/011-local-bot-api-server/contracts/updater-local-mode.md`.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -202,12 +207,14 @@ check acts again from the version then running.
   and its saved selection unchanged.
 - **FR-008**: The updater MUST NOT stop the running bot while the server cannot reach Telegram,
   meaning it cannot complete an authenticated Bot API call that does not read updates.
+  (Amended 2026-12-09 by 011: in local mode, meaning the token-less reachability check above fails.)
 - **FR-009**: The swap MUST follow 008's order: record the previous version, stop it and confirm
   it stopped, then start the candidate. At no point may two bots poll the same token.
 - **FR-010**: A candidate is healthy when it passes the existing container health check within
   180 seconds of start and stays healthy for 10 minutes of watch time; watch time MUST count
   only while the server can reach Telegram, and a watch not passed 2 hours after candidate
-  start MUST end in rollback as an interruption.
+  start MUST end in rollback as an interruption. (Amended 2026-12-09 by 011: in local mode "can reach
+  Telegram" is the token-less reachability check; container health still judges the release.)
 - **FR-011**: The saved selection MUST be changed to the candidate only after its watch passes,
   and the updater MUST confirm that the running and the saved version agree.
 - **FR-012**: The updater MUST change only which release image runs. It MUST NOT edit the

@@ -56,7 +56,7 @@ def build(install_dir: Path, state_dir: Path, out=journal_line) -> Engine:
         deployment=deployment,
         http=Http(),
         verifier=Verifier(install_dir, home=state_dir / "home"),
-        telegram=Telegram(deployment.token_file),
+        telegram=Telegram(deployment.token_file, deployment=deployment),
         chat_id=config["chat_id"],
         clock=Clock(time.time, time.sleep),
         out=out,
@@ -88,6 +88,7 @@ def status(engine: Engine, out=print) -> int:
         entries = sorted(state[key].items(), key=lambda kv: Version.parse(kv[0]))
         out(f"{key}: " + (", ".join(f"{v} ({r['reason']})" for v, r in entries) if entries else "none"))
     out(f"queued messages: {len(state['outbox'])}")
+    out("telegram: " + ("local" if engine.deployment.local_mode() else "hosted"))
     return 0
 
 
@@ -182,14 +183,16 @@ def install_check(engine: Engine) -> int:
         if not path.is_file():
             print(f"Missing {path.name} in the deploy directory.", file=sys.stderr)
             return 2
-    try:
-        token_file = deployment.token_file()
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 2
-    if not os.access(token_file, os.R_OK):
-        print("The token file is not readable.", file=sys.stderr)
-        return 2
+    local = deployment.local_mode()
+    if not local:  # local mode never reads the token file
+        try:
+            token_file = deployment.token_file()
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        if not os.access(token_file, os.R_OK):
+            print("The token file is not readable.", file=sys.stderr)
+            return 2
 
     def check() -> int:
         engine.state["rejected"] = {}
@@ -204,6 +207,10 @@ def install_check(engine: Engine) -> int:
             engine.telegram.send(engine.chat_id, f"OpenMedia updater installed. Running {detail}. "
                                  "You will get a message after each update attempt.")
         except TelegramError as exc:
+            if local:
+                print("install-check: local mode needs the running bot (011 or later) to send messages",
+                      file=sys.stderr)
+                return 2
             print(f"The test message could not be sent ({exc.kind}). Start a chat with the bot "
                   "from the operator account, then run install-check again.", file=sys.stderr)
             return 2

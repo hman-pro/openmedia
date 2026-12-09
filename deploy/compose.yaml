@@ -14,12 +14,23 @@ services:
       OPENMEDIA_MAX_WORKERS: ${OPENMEDIA_MAX_WORKERS:-2}
       OPENMEDIA_MAX_PENDING: ${OPENMEDIA_MAX_PENDING:-100}
       OPENMEDIA_WORKSPACE_BYTES: ${OPENMEDIA_WORKSPACE_BYTES:-134217728}
+      # Local mode only (feature 011); empty means the code default. Pre-011 images ignore them.
+      OPENMEDIA_LOCAL_MAX_FILE_BYTES: ${OPENMEDIA_LOCAL_MAX_FILE_BYTES:-}
+      OPENMEDIA_LOCAL_WORKSPACE_BYTES: ${OPENMEDIA_LOCAL_WORKSPACE_BYTES:-}
       OPENMEDIA_LOG_LEVEL: ${OPENMEDIA_LOG_LEVEL:-INFO}
       OPENMEDIA_DIAGNOSTIC_LOG: ${OPENMEDIA_DIAGNOSTIC_LOG:-0}
       OPENMEDIA_DIAGNOSTIC_LOG_DIR: ${OPENMEDIA_DIAGNOSTIC_LOG_DIR:-/var/log/openmedia}
       OPENMEDIA_DIAGNOSTIC_LOG_LEVEL: ${OPENMEDIA_DIAGNOSTIC_LOG_LEVEL:-DEBUG}
     secrets:
       - telegram_bot_token
+    volumes:
+      # Local-mode workspace (feature 011); unused while delivery is hosted. A named volume
+      # takes its owner (10001) from the image directory on first use.
+      - openmedia-work:/var/lib/openmedia/work
+      # Operator-created api_id/api_hash files turn local mode on. Short syntax on purpose:
+      # an install that never made the directory still starts (hosted), with Docker creating
+      # an empty one. Relative to this file, which is the directory the updater checks.
+      - ./telegram-api:/run/openmedia/telegram-api:ro
     read_only: true
     cpus: 2
     mem_limit: 2g
@@ -35,6 +46,8 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+volumes:
+  openmedia-work:
 secrets:
   telegram_bot_token:
     file: ${OPENMEDIA_TOKEN_FILE:-/opt/openmedia/secrets/telegram_bot_token}

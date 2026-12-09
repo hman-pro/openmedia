@@ -55,7 +55,7 @@ def audit_pins(root=Path('.')):
                 require(separator and reviewed_actions.get(name) == pin, 'Unreviewed external action pin')
             require(action.startswith('./') or re.fullmatch(r'[A-Za-z0-9_./-]+@[a-f0-9]{40}', action), 'Mutable workflow action')
     dockerfile = (root / 'Dockerfile').read_text()
-    require(len(re.findall(r'^ARG (?:PYTHON|UV|DENO)_IMAGE=\S+@sha256:[a-f0-9]{64}$', dockerfile, re.M)) == 3, 'Mutable runtime input')
+    require(len(re.findall(r'^ARG (?:PYTHON|UV|DENO|TELEGRAM_BOT_API)_IMAGE=\S+@sha256:[a-f0-9]{64}$', dockerfile, re.M)) == 4, 'Mutable runtime input')
     ci = (root / '.github/workflows/ci.yml').read_text()
     require(re.search(r'^permissions:\n  contents: read$', ci, re.M) and not re.search(r'^\s+(?:contents|packages|id-token|attestations|actions|checks|deployments|issues|pull-requests|statuses):\s*write\s*$', ci, re.M), 'CI must remain read-only')
     return True

@@ -125,7 +125,7 @@ first response, `3xx` included, with the raw `Location` header; only short-link 
 uses it. See [linkedin-links.md](../../004-linkedin-share-links/contracts/linkedin-links.md#transport-change).
 
 Metadata responses are capped at 8 MiB per response, thumbnails at 1 MiB and only from a
-separate thumbnail URL. Output bytes are capped at 50,000,000, workspace usage at 128 MiB. A merge holds both
+separate thumbnail URL. Output bytes are capped at 50,000,000, workspace usage at 128 MiB (amended 2026-12-09 by 011: hosted-mode values; local mode uses the effective cap, 536,870,912, and a workspace of at least twice it, see `specs/011-local-bot-api-server/contracts/local-runtime.md`). A merge holds both
 components and its output at once, so the workspace must be at least twice the output cap.
 Parent validates a worker result path is a regular file inside its owned directory, with
 no symlinks or traversal. File existence alone is not successful download evidence: check

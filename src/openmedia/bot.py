@@ -14,6 +14,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, f
 
 from openmedia import diagnostics
 from openmedia.choices import ChoiceSet, kind_of
+from openmedia.config import MAX_HOSTED_FILE_BYTES, DeliveryMode
 from openmedia.models import DownloadRequest, MediaMetadata
 from openmedia.presentation import MAX_CAPTION_CHARACTERS, card_text, choice_label
 from openmedia.sources import (
@@ -58,10 +59,32 @@ DESCRIPTION_TEXT = (
 SHORT_DESCRIPTION_TEXT = "Public YouTube, YouTube Music, SoundCloud, LinkedIn, and Instagram media, sent back unchanged."
 
 
-async def publish_profile(bot: Any) -> None:
+def limit_megabytes(max_file_bytes: int, mode: DeliveryMode = DeliveryMode.HOSTED) -> int:
+    """The MB figure users see: decimal MB when hosted (50), MiB rounded down when local (512)."""
+    return max_file_bytes // (1_048_576 if mode is DeliveryMode.LOCAL else 1_000_000)
+
+
+def help_text(max_file_bytes: int = MAX_HOSTED_FILE_BYTES, mode: DeliveryMode = DeliveryMode.HOSTED) -> str:
+    """HELP_TEXT with its size bullet built from the effective cap (011 contracts "Texts")."""
+    figure = limit_megabytes(max_file_bytes, mode)
+    suffix = "" if mode is DeliveryMode.LOCAL else " (Telegram's limit)"
+    return HELP_TEXT.replace(
+        "• Files over 50 MB can't be sent (Telegram's limit).",
+        f"• Files over {figure} MB can't be sent{suffix}.",
+    )
+
+
+def description_text(max_file_bytes: int = MAX_HOSTED_FILE_BYTES, mode: DeliveryMode = DeliveryMode.HOSTED) -> str:
+    return DESCRIPTION_TEXT.replace("Files up to 50 MB.", f"Files up to {limit_megabytes(max_file_bytes, mode)} MB.")
+
+
+async def publish_profile(
+    bot: Any, max_file_bytes: int = MAX_HOSTED_FILE_BYTES, mode: DeliveryMode = DeliveryMode.HOSTED
+) -> None:
     """Write the bot description and short description only when Telegram's copy differs."""
-    if (await bot.get_my_description()).description != DESCRIPTION_TEXT:
-        await bot.set_my_description(DESCRIPTION_TEXT)
+    description = description_text(max_file_bytes, mode)
+    if (await bot.get_my_description()).description != description:
+        await bot.set_my_description(description)
     if (await bot.get_my_short_description()).short_description != SHORT_DESCRIPTION_TEXT:
         await bot.set_my_short_description(SHORT_DESCRIPTION_TEXT)
 # A refusal record keeps at most this many raw link candidates, each cut to this length
@@ -374,8 +397,12 @@ async def _replace_status_message(bot: Any, request: DownloadRequest, text: str)
 class BotHandlers:
     """Short Telegram handlers; long work is scheduled through the application."""
 
-    def __init__(self, workflow: Any) -> None:
+    def __init__(
+        self, workflow: Any, max_file_bytes: int = MAX_HOSTED_FILE_BYTES,
+        delivery_mode: DeliveryMode = DeliveryMode.HOSTED,
+    ) -> None:
         self.workflow = workflow
+        self.help_text = help_text(max_file_bytes, delivery_mode)
 
     async def start(self, update: Any, context: Any) -> None:
         message = update.effective_message
@@ -385,7 +412,7 @@ class BotHandlers:
     async def help(self, update: Any, context: Any) -> None:
         message = update.effective_message
         if message is not None:
-            await message.reply_text(HELP_TEXT)
+            await message.reply_text(self.help_text)
 
     async def message(self, update: Any, context: Any) -> None:
         # Edited messages never create new work.
@@ -532,8 +559,11 @@ class BotHandlers:
         return "This choice is stale. Submit the link again for current choices."
 
 
-def register_handlers(application: Any, workflow: Any) -> BotHandlers:
-    handlers = BotHandlers(workflow)
+def register_handlers(
+    application: Any, workflow: Any, max_file_bytes: int = MAX_HOSTED_FILE_BYTES,
+    delivery_mode: DeliveryMode = DeliveryMode.HOSTED,
+) -> BotHandlers:
+    handlers = BotHandlers(workflow, max_file_bytes, delivery_mode)
     application.add_handler(CommandHandler("start", handlers.start))
     application.add_handler(CommandHandler("help", handlers.help))
     application.add_handler(CallbackQueryHandler(handlers.callback))

@@ -659,9 +659,6 @@ class YtDlpAdapter:
 
     name = "yt_dlp"
 
-    def __init__(self, *, max_file_bytes: int = 50_000_000) -> None:
-        self.max_file_bytes = max_file_bytes
-
     def inspect(
         self,
         request: InspectInput,
@@ -691,7 +688,7 @@ class YtDlpAdapter:
             raise SourceAdapterError(ErrorCategory.UNAVAILABLE, stage="inspection") from exc
         if not isinstance(info, Mapping):
             raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
-        result = normalize_info(info, max_file_bytes=min(self.max_file_bytes, request.output_limit), source_route=route)
+        result = normalize_info(info, max_file_bytes=request.output_limit, source_route=route)
         if result.metadata.platform != route.platform or result.metadata.media_id != route.media_id:
             raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection")
         return result

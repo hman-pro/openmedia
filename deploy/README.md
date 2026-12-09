@@ -104,6 +104,7 @@ sudo install --mode=0640 --owner=root --group=root deploy/compose.yaml /opt/open
 sudo install --mode=0600 --owner=root --group=root deploy/deploy.env.example /opt/openmedia/deploy.env
 sudoedit /opt/openmedia/deploy.env
 sudo install -d --mode=0700 --owner=root --group=root /opt/openmedia/secrets
+sudo install -d --mode=0750 --owner=root --group=10001 /opt/openmedia/telegram-api
 sudoedit /opt/openmedia/secrets/telegram_bot_token
 sudo chown root:10001 /opt/openmedia/secrets/telegram_bot_token
 sudo chmod 0640 /opt/openmedia/secrets/telegram_bot_token
@@ -708,6 +709,93 @@ sudo deploy/updater/install.sh remove
 
 It pauses (waiting for an attempt to finish), disables the timer and deletes the updater
 files and state. The bot keeps running on its saved selection.
+
+## Sending files up to 512 MB (local Bot API server)
+
+Optional (feature 011). Telegram's hosted Bot API accepts uploads of at most 50 MB. The image
+also carries Telegram's own Bot API server; when it has your Telegram application
+credentials the bot starts it inside the container on 127.0.0.1 and sends files up to
+512 MB through it. Without them nothing changes: delivery stays hosted with the 50 MB cap.
+Local mode is chosen only by the two credential files below; there is no on/off setting
+in `deploy.env`.
+
+**Turn it on.** Use the same operator session and shell functions as the update and
+maintenance procedures (`dc`, `stop_selected`, `start_checked`, `confirm_selection`).
+
+1. Pause the updater, if installed: `sudo openmedia-updater pause`.
+2. Sign in at [my.telegram.org](https://my.telegram.org) with a Telegram account, open
+   "API development tools" and create an application. Keep its `api_id` (digits) and
+   `api_hash` (32 hexadecimal characters) private; they identify the application, not the bot.
+3. Write them as root-owned files readable by the container's group. Typing into `read`
+   keeps the values out of shell history and out of any process's arguments (`printf` is a
+   shell builtin), and `-s` hides the hash while you paste it:
+
+```bash
+(
+set -euo pipefail
+sudo install -d --mode=0750 --owner=root --group=10001 /opt/openmedia/telegram-api
+read -r -p 'api_id: ' api_id
+read -r -s -p 'api_hash: ' api_hash; echo
+[[ "$api_id" =~ ^[0-9]{1,10}$ && "$api_hash" =~ ^[0-9a-f]{32}$ ]] || { echo 'Malformed value; nothing written.' >&2; exit 1; }
+printf '%s' "$api_id" | sudo install --mode=0640 --owner=root --group=10001 /dev/stdin /opt/openmedia/telegram-api/api_id
+printf '%s' "$api_hash" | sudo install --mode=0640 --owner=root --group=10001 /dev/stdin /opt/openmedia/telegram-api/api_hash
+unset api_id api_hash
+sudo stat -c '%U:%g %a %n' /opt/openmedia/telegram-api /opt/openmedia/telegram-api/api_id /opt/openmedia/telegram-api/api_hash
+)
+```
+
+   Alternatively create each file with `sudoedit` and then set the same owner and mode.
+4. Make sure the installed `/opt/openmedia/compose.yaml` is this repository's current copy:
+   it must declare the `openmedia-work` volume and mount `/opt/openmedia/telegram-api`
+   read-only. Compose creates the volume on first start (owned by UID 10001, from the image);
+   check it afterwards with `sudo docker volume ls --filter name=openmedia-work`. Re-install
+   the file with the `sudo install` line from the provisioning block if it is older.
+5. Restart on the running digest and confirm it is healthy:
+
+```bash
+(
+set -euo pipefail
+confirm_selection "$ACTIVE_IMAGE"
+stop_selected "$ACTIVE_IMAGE"
+dc "$ACTIVE_IMAGE" run --rm --no-deps -T --pull never \
+  openmedia python -m openmedia --check-config
+start_checked "$ACTIVE_IMAGE"
+confirm_selection "$ACTIVE_IMAGE"
+)
+```
+
+   `--check-config` prints `delivery=local (max 536870912 bytes)` when the files were read
+   (`delivery=hosted` otherwise) and names a malformed file without printing its value.
+6. Resume the updater: `sudo openmedia-updater resume`. The installed updater must be
+   upgraded once for this feature (`sudo deploy/updater/install.sh upgrade` from a reviewed
+   checkout of a release that includes feature 011) before it can update a bot running in
+   local mode; do that before resuming.
+
+On every start in local mode the bot first tells Telegram's hosted service to release the
+bot (`logOut`), then talks only to its own server. The first Telegram-visible effect of
+switching can take a moment; a failing `logOut` is retried with a growing delay while health
+stays not-ready. Because the bot then works only through the local server, **the move is
+not instant to reverse**: see below.
+
+**Turn it off.** Pause the updater, remove both files, restart as in step 5, resume:
+
+```bash
+sudo rm -f /opt/openmedia/telegram-api/api_id /opt/openmedia/telegram-api/api_hash
+```
+
+Telegram's hosted service refuses a bot that was recently logged out through a local server
+until about 10 minutes have passed, so expect up to 10 minutes before the bot answers again
+in hosted mode; health stays not-ready meanwhile. A process with only one of the two files
+refuses to start (exit 2, no value printed): remove or complete the pair.
+
+**Disk.** Local mode keeps downloads in the `openmedia-work` volume (`/var/lib/openmedia/work`),
+swept at every start. Size it for 2 x the per-file cap x `OPENMEDIA_MAX_WORKERS`: the default
+2 GiB (2 x 512 MiB x 2 workers) must be free on the Docker data disk. `deploy.env` may lower
+`OPENMEDIA_LOCAL_MAX_FILE_BYTES` (at most 536870912) and set
+`OPENMEDIA_LOCAL_WORKSPACE_BYTES` (at least twice the cap); both are commented out in the
+example. The 50 MB `OPENMEDIA_MAX_FILE_BYTES` and `OPENMEDIA_WORKSPACE_BYTES` keep their
+meaning for hosted mode only. The root filesystem stays read-only and the 512 MiB `/tmp`
+tmpfs is unchanged.
 
 ## Maintenance
 
