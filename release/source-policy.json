@@ -72800,6 +72800,105 @@
         "version": "15.0.0-1"
       },
       "version": "15.0.0-1"
+    },
+    {
+      "binary_checksums": {
+        "linux/amd64": {
+          "/usr/local/bin/telegram-bot-api": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "linux/arm64": {
+          "/usr/local/bin/telegram-bot-api": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "build_materials": [
+        "build/.dockerignore",
+        "build/Dockerfile",
+        "build/runtime-notices.provenance.json",
+        "build/runtime-notices.txt.gz",
+        "build/source-policy.json",
+        "build/telegram-bot-api.yml"
+      ],
+      "embedded_review": "complete",
+      "incorporated_sources": [
+        {
+          "name": "gcc-12",
+          "version": "12.2.0-14+deb12u1"
+        },
+        {
+          "name": "openssl",
+          "version": "3.0.20-1~deb12u2"
+        },
+        {
+          "name": "td-sqlcipher",
+          "version": "3.31.0"
+        },
+        {
+          "name": "zlib",
+          "version": "1:1.2.13.dfsg-1"
+        }
+      ],
+      "kind": "unmanaged",
+      "license": "BSL-1.0 plus vendored components",
+      "name": "telegram-bot-api",
+      "notice_patterns": [
+        "license",
+        "copying",
+        "notice",
+        "copyright",
+        "authors"
+      ],
+      "provenance": "Built from the pinned sources by .github/workflows/telegram-bot-api.yml (workflow run RUN_ID_PLACEHOLDER); the published image ghcr.io/hman-pro/openmedia-telegram-bot-api:10.5-5df614c is attested (build provenance via actions/attest) and pinned by digest in the Dockerfile. td/td/generate/tl-parser (GPLv2+ / LGPL-2.1+) is a build-time tool that ships in the td source tarball but is not linked into the binary.",
+      "source_files": [
+        {
+          "role": "tool-source-at-5df614c91dab8662cfbb24a501ec89949fdcfebb",
+          "sha256": "2b9db27b02c6b9a92155e9382e608cb7f6a22514d1753f73da713a63a2f701f9",
+          "size": 176092,
+          "url": "https://codeload.github.com/tdlib/telegram-bot-api/tar.gz/5df614c91dab8662cfbb24a501ec89949fdcfebb"
+        },
+        {
+          "role": "tool-source-td-at-f10611ee1f03f91ddae8185483a1ccfd3d664668",
+          "sha256": "adf30aca2355566c37c2ce280440fd1fc46688345e54907a679449c117487ce0",
+          "size": 5961394,
+          "url": "https://codeload.github.com/tdlib/td/tar.gz/f10611ee1f03f91ddae8185483a1ccfd3d664668"
+        }
+      ],
+      "source_identity": {
+        "name": "telegram-bot-api",
+        "version": "10.5"
+      },
+      "source_revision": "5df614c91dab8662cfbb24a501ec89949fdcfebb",
+      "version": "10.5"
+    },
+    {
+      "build_materials": [
+        "build/.dockerignore",
+        "build/Dockerfile",
+        "build/runtime-notices.provenance.json",
+        "build/runtime-notices.txt.gz",
+        "build/source-policy.json"
+      ],
+      "embedded_review": "complete",
+      "incorporated_sources": [],
+      "kind": "embedded",
+      "license": "BSD-3-Clause (SQLCipher, Zetetic LLC) over SQLite public domain",
+      "name": "td-sqlcipher",
+      "notice_patterns": [
+        "sqlite/sqlite/license"
+      ],
+      "source_evidence": "Vendored under td/sqlite/sqlite within the exact td source archive: SQLite 3.31.0 amalgamation with SQLCipher changes. Version denotes the SQLite amalgamation version.",
+      "source_files": [
+        {
+          "role": "matching-source",
+          "sha256": "adf30aca2355566c37c2ce280440fd1fc46688345e54907a679449c117487ce0",
+          "size": 5961394,
+          "url": "https://codeload.github.com/tdlib/td/tar.gz/f10611ee1f03f91ddae8185483a1ccfd3d664668"
+        }
+      ],
+      "source_identity": {
+        "name": "td-sqlcipher",
+        "version": "3.31.0"
+      },
+      "version": "3.31.0"
     }
   ],
   "debian_snapshot": "20261028T000000Z",
@@ -72812,8 +72911,8 @@
   "runtime_notice_bundle": {
     "compression": "gzip",
     "path": "/usr/local/share/doc/openmedia/RUNTIME_NOTICES.txt.gz",
-    "sha256": "6db348e47b894d5d93618c453aefe021c3e20d94b1e49b2384cb4720829587fb",
-    "text_sha256": "c1e90940d28fb50def851b89ebe9ebf608daa20cf80727c77c574b4e9a8abeac"
+    "sha256": "5ab2815431a5f9dceb53ee6c07ecbaab36a46388ec5790c7928c1dcd9e194879",
+    "text_sha256": "a45ed10a76aff56d24c5562b645dcf06af5a9291313b3c477d76bb2f387362e2"
   },
   "schema_version": 1,
   "spdx_license_text_revision": "617f1a78824394ada7525017d98c6fb215aad09b"

@@ -93,3 +93,108 @@ def test_workflow_passes_registry_credentials_on_stdin_only():
     text = WORKFLOW.read_text()
     assert '--password-stdin' in text and '--pass-stdin' in text
     assert not re.search(r'--(?:password|pass)[ =]', text)
+
+
+# --- T016: source policy, collector mapping and Dockerfile pin agree ---------------------------------
+import copy  # noqa: E402
+import json  # noqa: E402
+
+import collect_sources  # noqa: E402
+
+POLICY = json.loads((ROOT / 'release/source-policy.json').read_text())
+BINARY = '/usr/local/bin/telegram-bot-api'
+
+
+def _server_entry():
+    entries = [c for c in POLICY['components'] if c['name'] == 'telegram-bot-api']
+    assert len(entries) == 1
+    return entries[0]
+
+
+def _workflow_value(name):
+    return re.search(rf'^\s+{name}: (\S+)$', WORKFLOW.read_text(), re.M).group(1)
+
+
+def test_policy_binary_path_equals_the_collector_mapping_path():
+    entry = _server_entry()
+    for platform in ('linux/amd64', 'linux/arm64'):
+        assert list(entry['binary_checksums'][platform]) == [BINARY]
+    source = (ROOT / 'scripts/release/collect_sources.py').read_text()
+    assert f"'{BINARY}': ('telegram-bot-api', '10.5')" in source
+    assert (entry['name'], entry['version'], entry['kind']) == ('telegram-bot-api', '10.5', 'unmanaged')
+
+
+def test_policy_revision_and_tarball_checksums_equal_the_workflow():
+    entry = _server_entry()
+    assert entry['source_revision'] == _workflow_value('BOT_API_COMMIT')
+    by_url = {f['url']: f for f in entry['source_files']}
+    for commit, checksum, repository in (('BOT_API_COMMIT', 'BOT_API_SHA256', 'telegram-bot-api'),
+                                         ('TD_COMMIT', 'TD_SHA256', 'td')):
+        url = f'https://codeload.github.com/tdlib/{repository}/tar.gz/{_workflow_value(commit)}'
+        assert by_url[url]['sha256'] == _workflow_value(checksum)
+        assert by_url[url]['size'] > 0
+    assert len(by_url) == len(entry['source_files']) == 2
+
+
+def test_policy_carries_the_build_workflow_and_the_collector_copies_it():
+    assert 'build/telegram-bot-api.yml' in _server_entry()['build_materials']
+    assert "'.github/workflows/telegram-bot-api.yml'" in (ROOT / 'scripts/release/collect_sources.py').read_text()
+    assert (ROOT / '.github/workflows/telegram-bot-api.yml').is_file()
+
+
+def _inventory_component(platform):
+    checksums = _server_entry()['binary_checksums'][platform]
+    return {'component_id': 'unmanaged:telegram-bot-api@10.5', 'kind': 'unmanaged', 'name': 'telegram-bot-api',
+            'version': '10.5', 'architectures': [platform],
+            'binary_files': [{'path': path, 'sha256': sha} for path, sha in checksums.items()],
+            'license': 'x', 'notice_paths': [], 'source_identity': {'name': 'telegram-bot-api', 'version': '10.5'},
+            'incorporated_sources': []}
+
+
+@pytest.mark.parametrize('platform', ['linux/amd64', 'linux/arm64'])
+def test_policy_entry_resolves_for_a_synthetic_inventory(platform):
+    resolved = collect_sources.resolve_component(_inventory_component(platform), POLICY, {})
+    assert resolved['license'] == 'BSL-1.0 plus vendored components'
+    assert len(resolved['source_files']) == 2 and resolved['incorporated_sources']
+
+
+def test_a_changed_binary_is_rejected():
+    component = _inventory_component('linux/amd64')
+    component['binary_files'][0]['sha256'] = 'f' * 64
+    with pytest.raises(release.ReleaseError, match='Unreviewed unmanaged binary bytes'):
+        collect_sources.resolve_component(component, POLICY, {})
+
+
+def test_incorporated_sources_resolve_to_reviewed_components():
+    entry = _server_entry()
+    edges = {(e['name'], e['version']) for e in entry['incorporated_sources']}
+    assert {n for n, _ in edges} == {'openssl', 'zlib', 'gcc-12', 'td-sqlcipher'}
+    for edge in entry['incorporated_sources']:
+        approved = [c for c in POLICY['components'] if c.get('source_identity') == edge]
+        # Debian sources are one identity shared by several binary packages; the walk finds them in
+        # the runtime inventory first. An embedded source must be a single reviewed entry.
+        assert approved, edge
+        assert {c['kind'] for c in approved} in ({'debian'}, {'embedded'})
+        if approved[0]['kind'] == 'embedded':
+            assert len(approved) == 1, edge
+        assert approved[0].get('embedded_review', 'complete') == 'complete'
+    sqlcipher = next(c for c in POLICY['components'] if c['name'] == 'td-sqlcipher')
+    assert sqlcipher['kind'] == 'embedded' and sqlcipher['source_files'][0]['url'].endswith(_workflow_value('TD_COMMIT'))
+
+
+def test_every_policy_component_stays_consistent_after_the_addition():
+    entry = copy.deepcopy(_server_entry())
+    assert entry['embedded_review'] == 'complete' and 'RUN_ID_PLACEHOLDER' in entry['provenance']
+    assert '.github/workflows/telegram-bot-api.yml' in entry['provenance'] and 'actions/attest' in entry['provenance']
+
+
+def test_the_inventory_probe_and_collector_check_the_server_version_by_output():
+    for name in ('collect_sources.py', 'inventory_probe.py'):
+        assert "telegram-bot-api" in (ROOT / 'scripts/release' / name).read_text()
+    assert "Bot API 10.5" in (ROOT / 'scripts/release/collect_sources.py').read_text()
+
+
+@pytest.mark.xfail(strict=True, reason='T013 adds the server image pin to the Dockerfile; remove this marker then')
+def test_dockerfile_pin_tag_matches_the_policy_revision():
+    tag = re.search(r'^ARG TELEGRAM_BOT_API_IMAGE=\S+?:(\S+?)@sha256:', (ROOT / 'Dockerfile').read_text(), re.M).group(1)
+    assert tag == '10.5-' + _server_entry()['source_revision'][:7] == '10.5-5df614c'

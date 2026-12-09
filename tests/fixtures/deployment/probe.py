@@ -44,11 +44,25 @@ def main() -> None:
         pass
     else:
         raise AssertionError('UID 10001 can read protected negative fixture')
+    # The one writable mount is a named volume, owned by the runtime user and not memory-backed.
+    work = Path('/var/lib/openmedia/work')
+    work_mount = next(line.split() for line in Path('/proc/mounts').read_text().splitlines() if line.split()[1] == str(work))
+    assert work_mount[2] != 'tmpfs' and 'rw' in work_mount[3].split(',')
+    assert work.stat().st_uid == 10001
+    probe_file = work / '.probe-write'
+    probe_file.write_bytes(b'workspace')
+    assert probe_file.read_bytes() == b'workspace'
+    probe_file.unlink()
     assert importlib.metadata.version('yt-dlp-ejs')
     assert yt_dlp_ejs.__file__
     assert run('deno', 'eval', '--no-remote', 'console.log("bundled-deno-ok")').strip() == 'bundled-deno-ok'
     versions = {name: run(name, '-version' if name.startswith('ff') else '--version').splitlines()[0]
         for name in ('python', 'deno', 'ffmpeg', 'ffprobe')}
+    # The server may exit non-zero after printing its version; judge by the output only.
+    server = subprocess.run(('telegram-bot-api', '--version'), text=True, capture_output=True, timeout=30)
+    server_lines = (server.stdout + server.stderr).splitlines()
+    assert 'Bot API 10.5' in [line.strip() for line in server_lines], server_lines
+    versions['telegram-bot-api'] = 'Bot API 10.5'
     with tempfile.TemporaryDirectory(dir='/tmp') as scratch:
         root = Path(scratch)
         fs = os.statvfs(root)

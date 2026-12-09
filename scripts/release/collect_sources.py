@@ -64,6 +64,8 @@ def inventory(image, platform, output):
                          '--entrypoint', '/usr/local/bin/python', image, '/probe/inventory_probe.py']))
     for tool, prefix in [('python', 'Python 3.13.15'), ('uv', 'uv 0.12.15'), ('uvx', 'uvx 0.12.15'), ('deno', 'deno 2.9.6')]:
         require(raw['tool_versions'][tool].splitlines()[0].startswith(prefix), 'Unreviewed actual unmanaged tool version')
+    # The server may exit non-zero after printing; the probe keeps the output and it is judged here.
+    require(any(line.strip() == 'Bot API 10.5' for line in raw['tool_versions'].get('telegram-bot-api', '').splitlines()), 'Unreviewed actual unmanaged tool version')
     policy_path = HERE.parents[1] / 'release/source-policy.json'
     notice_policy = read_json(policy_path)['runtime_notice_bundle']
     notice_data = raw['notices'].get(notice_policy['path'])
@@ -89,7 +91,8 @@ def inventory(image, platform, output):
                                'architectures': [platform], 'license': item['license'], 'notice_paths': retain(item['notices']),
                                'source_identity': {'name': normalize(item['name']), 'version': item['version']}, 'incorporated_sources': []})
     mapping = {'/usr/local/bin/uv': ('uv', '0.12.15'), '/usr/local/bin/uvx': ('uvx', '0.12.15'),
-               '/usr/local/bin/deno': ('deno', '2.9.6')}
+               '/usr/local/bin/deno': ('deno', '2.9.6'),
+               '/usr/local/bin/telegram-bot-api': ('telegram-bot-api', '10.5')}
     binaries = {}
     for item in raw['unmanaged_files']:
         path = item['path']
@@ -315,7 +318,7 @@ def validate_inventory_notices(inventory, output):
 def collect(inventory_files, policy, lock, output, repository):
     output = Path(output); output.mkdir(parents=True, exist_ok=True)
     repository = Path(repository).resolve()
-    for name in ('Dockerfile', 'uv.lock', 'pyproject.toml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'release/Collector.Dockerfile', 'release/source-policy.json', '.dockerignore', 'release/runtime-notices.txt.gz', 'release/runtime-notices.provenance.json'):
+    for name in ('Dockerfile', 'uv.lock', 'pyproject.toml', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'release/Collector.Dockerfile', 'release/source-policy.json', '.dockerignore', 'release/runtime-notices.txt.gz', 'release/runtime-notices.provenance.json', '.github/workflows/telegram-bot-api.yml'):
         destination = output / 'build' / Path(name).name; destination.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(repository / name, destination)
     inventories = [read_json(p) for p in inventory_files]
     write_json(output / 'source-manifest.json', {'schema_version': 1, 'inventories': inventories, 'components': [{**copy.deepcopy(c), 'coverage': 'missing', 'source_files': [], 'build_materials': []} for i in inventories for c in i['components']]})

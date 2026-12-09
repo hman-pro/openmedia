@@ -1,5 +1,5 @@
 {
-  "bundle_sha256": "6db348e47b894d5d93618c453aefe021c3e20d94b1e49b2384cb4720829587fb",
+  "bundle_sha256": "5ab2815431a5f9dceb53ee6c07ecbaab36a46388ec5790c7928c1dcd9e194879",
   "compression": "gzip",
   "limitations": "No inferred copyright holders; standard text templates do not count as original notices. Full source and complete notice archives remain separately required.",
   "materials": [
@@ -1562,6 +1562,12 @@
       "sha256": "2b90d566bffbce6a75bd8b09a05aa8c2cb1fabb6cb348f8840c9e4c90a0d83b0",
       "size": 19222,
       "url": "https://static.crates.io/crates/hyper-timeout/hyper-timeout-0.5.2.crate"
+    },
+    {
+      "role": "tool-source-at-5df614c91dab8662cfbb24a501ec89949fdcfebb",
+      "sha256": "2b9db27b02c6b9a92155e9382e608cb7f6a22514d1753f73da713a63a2f701f9",
+      "size": 176092,
+      "url": "https://codeload.github.com/tdlib/telegram-bot-api/tar.gz/5df614c91dab8662cfbb24a501ec89949fdcfebb"
     },
     {
       "role": "locked-rust-crate",
@@ -6508,6 +6514,12 @@
       "url": "https://static.crates.io/crates/phf/phf-0.11.2.crate"
     },
     {
+      "role": "matching-source",
+      "sha256": "adf30aca2355566c37c2ce280440fd1fc46688345e54907a679449c117487ce0",
+      "size": 5961394,
+      "url": "https://codeload.github.com/tdlib/td/tar.gz/f10611ee1f03f91ddae8185483a1ccfd3d664668"
+    },
+    {
       "role": "locked-rust-crate",
       "sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
       "size": 2517186,
@@ -9736,8 +9748,8 @@
       "url": "https://static.crates.io/crates/debug-ignore/debug-ignore-1.0.5.crate"
     }
   ],
-  "notice_entries": 18175,
+  "notice_entries": 18198,
   "original_source_preserved": true,
   "schema_version": 1,
-  "text_sha256": "c1e90940d28fb50def851b89ebe9ebf608daa20cf80727c77c574b4e9a8abeac"
+  "text_sha256": "a45ed10a76aff56d24c5562b645dcf06af5a9291313b3c477d76bb2f387362e2"
 }

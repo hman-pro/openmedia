@@ -112,7 +112,8 @@ def test_reviewed_source_policy_covers_every_incorporated_edge():
     for component in policy['components']:
         for edge in component.get('incorporated_sources', []):
             matches = [c for c in policy['components'] if c.get('source_identity') == edge]
-            assert len(matches) == 1, (component['name'], edge)
+            # A Debian source identity is shared by every binary package built from it (011 edges).
+            assert matches and (len(matches) == 1 or {c['kind'] for c in matches} == {'debian'}), (component['name'], edge)
 
 
 def test_debian_receipt_uses_isolated_https_origins(tmp_path, monkeypatch):

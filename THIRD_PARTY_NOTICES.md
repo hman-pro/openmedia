@@ -15,6 +15,7 @@ and satisfy the copyleft source-availability obligations noted below.
 | uv | 0.12.15, official distroless image | MIT OR Apache-2.0 | <https://github.com/astral-sh/uv/tree/0.12.15> |
 | Deno | 2.9.6, official `denoland/deno:bin-2.9.6` image | MIT; retain bundled V8 and component notices | <https://github.com/denoland/deno/tree/v2.9.6> |
 | FFmpeg | Debian `7:5.1.9-0+deb12u1` | Debian enables `--enable-gpl`; the resulting FFmpeg binaries/libraries are GPL-2.0-or-later. Image distributors must provide corresponding source under GPL terms. `--enable-nonfree` is not used. | <https://sources.debian.org/src/ffmpeg/7%3A5.1.9-0%2Bdeb12u1/> |
+| Telegram Bot API server | 10.5, built from `tdlib/telegram-bot-api` at `5df614c91dab8662cfbb24a501ec89949fdcfebb` and `tdlib/td` at `f10611ee1f03f91ddae8185483a1ccfd3d664668` by `.github/workflows/telegram-bot-api.yml`; attested image `ghcr.io/hman-pro/openmedia-telegram-bot-api:10.5-5df614c` | BSL-1.0; vendored SQLCipher (SQLite 3.31.0 amalgamation) is BSD-3-Clause (c) Zetetic LLC over public-domain SQLite; dynamically links Debian OpenSSL, zlib and libstdc++ | <https://github.com/tdlib/telegram-bot-api/tree/5df614c91dab8662cfbb24a501ec89949fdcfebb> |
 
 FFmpeg is invoked only to combine one local source video stream and one local source audio
 stream with `-c copy`. This project does not link against FFmpeg libraries, re-encode media,
@@ -78,7 +79,7 @@ publication. This table does not replace the individual component notices.
 Corresponding Debian `.dsc`, original and Debian patch archives are obtained through
 APT-authenticated metadata, retaining source versions independently of binary rebuild
 suffixes. The exact installed Python sdists come from `uv.lock`; system pip has its own
-reviewed sdist. CPython, uv/uvx, Deno, their recipes and embedded sources are retained,
+reviewed sdist. CPython, uv/uvx, Deno, the Telegram Bot API server (both source archives, vendored SQLCipher and its build workflow), their recipes and embedded sources are retained,
 including each locked Rust crate, Rust standard-library source, TypeScript, and V8's
 bundled ICU/Chromium source and component notices. The V8 archive supplies ICU 77.1
 sources for the separately identified Deno ICU data component. Providing sources and
