@@ -3,8 +3,10 @@ Telegram and time. No network, no Docker, no sleeping."""
 
 from __future__ import annotations
 
+import io
 import json
 import sys
+import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -18,7 +20,7 @@ from openmedia_updater.compose import Deployment  # noqa: E402
 from openmedia_updater.engine import Clock, Engine  # noqa: E402
 from openmedia_updater.releases import FetchError, ReleaseRejected  # noqa: E402
 from openmedia_updater.state import Store  # noqa: E402
-from openmedia_updater.telegram import TelegramError  # noqa: E402
+from openmedia_updater.telegram import Telegram, TelegramError  # noqa: E402
 
 SENTINEL_TOKEN = "987654321:SENTINEL-token-must-never-appear-anywhere_x"
 SENTINEL_CHAT = 424242424242
@@ -75,12 +77,30 @@ class FakeDocker:
     counter: int = 0
     on_call: Callable[[list], None] | None = None
     inspect_failures: int = 0
+    # Local mode: the running bot's --send-notice. ``notice_images`` None = every image can send
+    # (011 or later); a set names the images that can (a pre-011 image has no such option).
+    notice_images: set | None = None
+    notices: list = field(default_factory=list)   # (chat_id, text) the bot sent
+    notice_calls: list = field(default_factory=list)  # (argv, env, stdin, timeout)
+    notice_fails: bool = False
 
     def _selected(self) -> str:
         for line in self.env_file.read_text().splitlines():
             if line.startswith("OPENMEDIA_IMAGE="):
                 return line.split("=", 1)[1]
         return ""
+
+    def _exec(self, argv: list[str], env: dict[str, str], stdin: str | None, timeout: float | None):
+        self.notice_calls.append((list(argv), dict(env), stdin, timeout))
+        if argv[10:15] != ["openmedia", "python", "-m", "openmedia", "--send-notice"]:
+            raise AssertionError(f"unexpected exec {argv}")
+        c = self.container
+        if self.notice_fails or c is None or not self._state()[0]:
+            return 1, ""
+        if self.notice_images is not None and c.image not in self.notice_images:
+            return 2, ""
+        self.notices.append((int(argv[15]), stdin or ""))
+        return 0, ""
 
     def _state(self) -> tuple[bool, str, int]:
         c = self.container
@@ -90,7 +110,10 @@ class FakeDocker:
         restarts = self.restarts.get(c.image, lambda e: 0)(elapsed)
         return running, health, restarts
 
-    def __call__(self, argv: list[str], env: dict[str, str]) -> tuple[int, str]:
+    def __call__(self, argv: list[str], env: dict[str, str], *, stdin: str | None = None,
+                 timeout: float | None = None) -> tuple[int, str]:
+        if argv[:2] == ["docker", "compose"] and argv[8:10] == ["exec", "-T"]:
+            return self._exec(argv, env, stdin, timeout)
         self.calls.append(list(argv))
         self.envs.append(dict(env))
         if self.on_call:
@@ -222,6 +245,37 @@ class FakeTelegram:
         self.sent.append((chat_id, text))
 
 
+class Reply(io.BytesIO):
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeNet:
+    """The opener behind the real ``Telegram`` in local mode; records every request."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self.clock = clock
+        self.reachable: Callable[[float], bool] = lambda now: True
+        self.status = 200
+        self.requests: list[tuple[str, str]] = []  # (method, url)
+        self.tokens_seen: list[str] = []
+
+    def __call__(self, request, timeout):
+        self.requests.append((request.get_method(), request.full_url))
+        if SENTINEL_TOKEN in request.full_url or (request.data and SENTINEL_TOKEN.encode() in request.data):
+            self.tokens_seen.append(request.full_url)
+        if not self.reachable(self.clock.now()):
+            raise urllib.error.URLError("down")
+        if self.status != 200:
+            raise urllib.error.HTTPError(request.full_url, self.status, "x", {}, None)
+        return Reply(b"")
+
+
 @dataclass
 class World:
     engine: Engine
@@ -233,18 +287,22 @@ class World:
     store: Store
     deploy_dir: Path
     log: list
+    net: FakeNet | None = None
 
     def state(self) -> dict:
         return self.store.load()
 
     def messages(self) -> list[str]:
+        if self.net is not None:
+            return [text for _, text in self.docker.notices]
         return [text for _, text in self.telegram.sent]
 
     def selected(self) -> str:
         return self.docker._selected()
 
 
-def make_world(tmp_path: Path, *, running: int = 9, releases: list[int] | None = None, left: bool = True) -> World:
+def make_world(tmp_path: Path, *, running: int = 9, releases: list[int] | None = None, left: bool = True,
+               local: bool = False) -> World:
     deploy = tmp_path / "opt-openmedia"
     deploy.mkdir(parents=True)
     (deploy / "compose.yaml").write_text("name: openmedia\n")
@@ -263,11 +321,21 @@ def make_world(tmp_path: Path, *, running: int = 9, releases: list[int] | None =
         store.save(state)
     http = FakeHttp(releases if releases is not None else [running])
     verifier = FakeVerifier()
-    telegram = FakeTelegram(clock)
+    net = None
+    if local:
+        (deploy / "telegram-api").mkdir()
+        (deploy / "telegram-api" / "api_id").write_text("12345\n")
+        token.unlink()  # local mode never reads the token: make any read fail loudly
+    deployment = Deployment(deploy, runner=docker)
+    if local:
+        net = FakeNet(clock)
+        telegram = Telegram(deployment.token_file, net, deployment=deployment)
+    else:
+        telegram = FakeTelegram(clock)
     log: list[str] = []
-    engine = Engine(store=store, deployment=Deployment(deploy, runner=docker), http=http, verifier=verifier,
+    engine = Engine(store=store, deployment=deployment, http=http, verifier=verifier,
                     telegram=telegram, chat_id=SENTINEL_CHAT, clock=clock.clock(), out=log.append)
-    return World(engine, docker, http, verifier, telegram, clock, store, deploy, log)
+    return World(engine, docker, http, verifier, telegram, clock, store, deploy, log, net)
 
 
 __all__ = ["FetchError", "ReleaseRejected", "make_world", "image", "tag", "healthy_after",

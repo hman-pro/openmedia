@@ -206,3 +206,45 @@ def test_launcher_runs_under_isolated_mode(tmp_path):
     result = subprocess.run([sys.executable, "-I", str(ROOT / "deploy/updater/run.py"), "--help"],
                             capture_output=True, text=True, check=False)
     assert result.returncode == 0 and "install-check" in result.stdout
+
+
+# ------------------------------------------------------------------ local mode (011 T015)
+
+def test_status_names_the_telegram_mode(tmp_path, capsys):
+    hosted = make_world(tmp_path / "a", releases=[9])
+    assert cli(hosted, "status") == 0
+    assert "telegram: hosted" in capsys.readouterr().out
+    local = make_world(tmp_path / "b", releases=[9], local=True)
+    assert cli(local, "status") == 0
+    out = capsys.readouterr().out
+    assert "telegram: local" in out and "telegram: hosted" not in out
+
+
+def test_status_mode_follows_either_credential_file(tmp_path, capsys):
+    world = make_world(tmp_path, releases=[9])
+    (world.deploy_dir / "telegram-api").mkdir()
+    (world.deploy_dir / "telegram-api" / "api_hash").write_text("x")
+    cli(world, "status")
+    assert "telegram: local" in capsys.readouterr().out
+
+
+def test_local_install_check_sends_through_the_bot_without_a_token_file(tmp_path, capsys):
+    world = make_world(tmp_path, releases=[9, 10], left=False, local=True)
+    assert cli(world, "install-check") == 0
+    assert world.messages() == ["OpenMedia updater installed. Running v0.1.0-preview.9. "
+                                "You will get a message after each update attempt."]
+    assert "Ready." in capsys.readouterr().out
+    assert world.net.tokens_seen == []
+
+
+@pytest.mark.parametrize("pre_011", [False, True])
+def test_local_install_check_fails_with_the_contract_message(tmp_path, capsys, pre_011):
+    world = make_world(tmp_path, releases=[9], left=False, local=True)
+    if pre_011:
+        world.docker.notice_images = set()
+    else:
+        world.docker.notice_fails = True
+    assert cli(world, "install-check") == 2
+    err = capsys.readouterr().err
+    assert "install-check: local mode needs the running bot (011 or later) to send messages" in err
+    assert "Start a chat with the bot" not in err

@@ -22,14 +22,20 @@ PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 SERVICE = "openmedia"
 PROJECT = "openmedia"
 
-Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
+# Runners take ``(argv, env)``; the local-mode notice also passes ``stdin=`` and ``timeout=`` keywords.
+Runner = Callable[..., tuple[int, str]]
+TELEGRAM_API_DIR = "telegram-api"
+LOCAL_MODE_FILES = ("api_id", "api_hash")
+NOTICE_TIMEOUT = 30
 
 
-def subprocess_runner(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
+def subprocess_runner(argv: list[str], env: dict[str, str], *, stdin: str | None = None,
+                      timeout: float = 900) -> tuple[int, str]:
+    """Run one command. ``stdin`` text (local-mode notices) is piped in; otherwise stdin is empty."""
     try:
         completed = subprocess.run(
-            argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, timeout=900, check=False,
+            argv, env=env, input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=timeout, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return 125, ""
@@ -54,7 +60,8 @@ class Deployment:
 
     # -- plumbing -------------------------------------------------------------------------
 
-    def _compose(self, image: str | None, *args: str) -> tuple[int, str]:
+    def _compose(self, image: str | None, *args: str, stdin: str | None = None,
+                 timeout: float | None = None) -> tuple[int, str]:
         env = {"PATH": PATH}
         if image is not None:
             if not valid_image(image):
@@ -64,10 +71,27 @@ class Deployment:
             "docker", "compose", "--project-name", PROJECT, "--env-file", str(self.env_file),
             "--file", str(self.compose_file), *args,
         ]
-        return self.runner(argv, env)
+        if stdin is None and timeout is None:
+            return self.runner(argv, env)
+        return self.runner(argv, env, stdin=stdin, timeout=timeout)
 
     def _docker(self, *args: str) -> tuple[int, str]:
         return self.runner(["docker", *args], {"PATH": PATH})
+
+    # -- local mode (011) -----------------------------------------------------------------
+
+    def local_mode(self) -> bool:
+        """True when either credential file exists; the files are only tested for, never opened."""
+        base = self.deploy_dir / TELEGRAM_API_DIR
+        return any(os.path.lexists(base / name) for name in LOCAL_MODE_FILES)
+
+    def send_notice(self, chat_id: int, text: str) -> bool:
+        """Ask the running bot to send ``text`` through its own server; True on exit 0."""
+        code, _ = self._compose(
+            None, "exec", "-T", SERVICE, "python", "-m", "openmedia", "--send-notice", str(chat_id),
+            stdin=text, timeout=NOTICE_TIMEOUT,
+        )
+        return code == 0
 
     # -- settings -------------------------------------------------------------------------
 

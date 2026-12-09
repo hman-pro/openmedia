@@ -8,20 +8,20 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
 
 ## Phase 1: Setup — server build pipeline
 
-- [ ] T001 `.github/workflows/telegram-bot-api.yml` per contracts/server-build.md (build matrix in
+- [X] T001 `.github/workflows/telegram-bot-api.yml` per contracts/server-build.md (build matrix in
   `PYTHON_IMAGE@digest`, pinned codeload tarballs with sha256, `--version` check, scratch image
   per arch, index, attestation, summary with digests and binary sha256). Only reviewed action
   pins; job-scoped permissions. Controlled test `tests/contract/test_server_build.py`: workflow
   uses only reviewed pins, pins both commits and both tarball sha256, never `pull_request*`
   triggers, `publish.audit_pins()` still passes.
-- [ ] T002 Extend `scripts/release/publish.py` `audit_pins` to require four digest-pinned
+- [X] T002 Extend `scripts/release/publish.py` `audit_pins` to require four digest-pinned
   `ARG (PYTHON|UV|DENO|TELEGRAM_BOT_API)_IMAGE` lines; test in `tests/contract/test_server_build.py`
   (fails on a tag-only `TELEGRAM_BOT_API_IMAGE`). (The Dockerfile ARG lands in T013 once the
   workflow has produced the digest.)
 
 ## Phase 2: Foundational — mode, settings, effective cap
 
-- [ ] T003 `src/openmedia/config.py`: `DeliveryMode`, `TelegramApiCredential` (repr-safe), credential
+- [X] T003 `src/openmedia/config.py`: `DeliveryMode`, `TelegramApiCredential` (repr-safe), credential
   file loader (rules in data-model), mode selection, local settings (`OPENMEDIA_TELEGRAM_API_DIR`,
   `OPENMEDIA_LOCAL_MAX_FILE_BYTES`, `OPENMEDIA_LOCAL_WORKSPACE_BYTES`, `OPENMEDIA_LOCAL_WORK_DIR`),
   `health_path` always `OPENMEDIA_WORK_DIR/.openmedia-health.json`; hosted mode identical. Tests
@@ -29,20 +29,20 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
   in any error or `repr`, hosted defaults unchanged, local defaults (cap 536870912, workspace
   2×cap×workers), ceiling, a pre-011-style env (only shared variables at hosted values) with
   credential files → local mode valid; shared `OPENMEDIA_MAX_FILE_BYTES=536870912` still rejected.
-- [ ] T004 [P] Effective cap everywhere: `sources/ytdlp.py` adapter uses `request.output_limit`
+- [X] T004 [P] Effective cap everywhere: `sources/ytdlp.py` adapter uses `request.output_limit`
   (no 50,000,000 default), `sources/linkedin.py` uses the request's limit and formats the reason
   from it, `sources/__init__.py` and `workers.py` defaults removed or derived from the request.
   Tests: a 60 MB LinkedIn image and a 300 MB yt-dlp option are selectable at the local cap and
   excluded at 50,000,000; `grep` test that no `50_000_000`/`50000000` remains in `src/` outside
   `config.py`.
-- [ ] T005 [P] `src/openmedia/bot.py`: help and description texts built from the effective cap
+- [X] T005 [P] `src/openmedia/bot.py`: help and description texts built from the effective cap
   (contracts/local-runtime.md "Texts"); `register_handlers`/`publish_profile` take the cap. Update
   `tests/contract/test_bot_preview.py`/`test_bot_errors.py`: hosted texts byte-identical to today;
   local texts say 512 MB; description ≤ 512 chars.
 
 ## Phase 3: US1 — a long video's audio arrives (P1) 🎯 MVP
 
-- [ ] T006 `src/openmedia/bot_api_server.py`: `BotApiServer` (argv/env exactly per contract,
+- [X] T006 `src/openmedia/bot_api_server.py`: `BotApiServer` (argv/env exactly per contract,
   output to `/dev/null`, readiness by TCP accept within 30 s, SIGTERM→5 s→SIGKILL, exit watcher
   with the 60 s floor and the fixed console line), `hosted_log_out(token)` (success/fatal/retry
   rules), `Reachability` (30 s HEAD loop, no redirects, `last_reachable`). Tests
@@ -50,7 +50,7 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
   records argv/env and listens on a port): argv/env exact, no token in argv/env/output, readiness
   timeout, exit → fixed line + 60 s floor (fake clock), logOut 200/400 "Logged out"/401/429/network
   (fake HTTP), reachability fresh/stale.
-- [ ] T007 `src/openmedia/__main__.py` wiring: local mode starts the server, logs out, builds the
+- [X] T007 `src/openmedia/__main__.py` wiring: local mode starts the server, logs out, builds the
   bot with `base_url`/`base_file_url`/`local_mode=True`; `HealthTrackingBot` refreshes health only
   while reachability is fresh in local mode; health file at `settings.health_path`;
   `--check-config` prints the delivery line and checks `telegram-bot-api` on PATH without starting
@@ -58,28 +58,28 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
   local Bot API HTTP server on loopback (conftest: allow `127.0.0.1` for that fixture only):
   getUpdates goes to the fake, logOut happens once before polling, stale reachability blocks
   health, hosted mode never starts a server.
-- [ ] T008 `src/openmedia/delivery.py`: local mode hard-links to `<request dir>/send/<filename>` and
+- [X] T008 `src/openmedia/delivery.py`: local mode hard-links to `<request dir>/send/<filename>` and
   passes the `Path`; hosted unchanged. Tests `tests/unit/test_delivery_local.py`: the request body
   carries `file://…/send/<percent-encoded title>.<ext>` for video/audio/document/photo, no
   multipart media part, covers still multipart, bytes unchanged (inode equal), link failure →
   `local_file`, hosted still multipart.
-- [ ] T009 [P] `tests/integration/test_download_flow.py`: a 184 MB-listed audio option of a
+- [X] T009 [P] `tests/integration/test_download_flow.py`: a 184 MB-listed audio option of a
   10,784 s video is offered and delivered in local mode (fake transport), and is `too_large` in
   hosted mode.
 
 ## Phase 4: US2 — turning the feature on and off (P2)
 
-- [ ] T010 `Dockerfile`: `/var/lib/openmedia/work` owned by 10001; `OPENMEDIA_LOCAL_WORK_DIR`
+- [X] T010 `Dockerfile`: `/var/lib/openmedia/work` owned by 10001; `OPENMEDIA_LOCAL_WORK_DIR`
   default; (server stage in T013). `deploy/compose.yaml`: named volume `openmedia-work` at
   `/var/lib/openmedia/work`, bind `${OPENMEDIA_TELEGRAM_API_HOST_DIR:-/opt/openmedia/telegram-api}`
   → `/run/openmedia/telegram-api:ro`; `deploy/deploy.env.example` documents the local variables.
   Test (`tests/contract/test_deploy_files.py` or existing): compose renders with the directory
   empty; no Compose `secrets:` entry for the credential; shared variables keep hosted defaults.
-- [ ] T011 [P] `deploy/README.md`: turn on (pause updater, my.telegram.org app, create
+- [X] T011 [P] `deploy/README.md`: turn on (pause updater, my.telegram.org app, create
   `/opt/openmedia/telegram-api/{api_id,api_hash}` root:10001 0640, volume, restart, resume), turn
   off (remove files, restart, up to 10 min), volume sizing (2 × cap × workers), reinstall the
   updater once for 011.
-- [ ] T012 [P] `scripts/dev.sh`: local mode when the keyring has `openmedia-api-id` and
+- [X] T012 [P] `scripts/dev.sh`: local mode when the keyring has `openmedia-api-id` and
   `openmedia-api-hash` and `telegram-bot-api` is on PATH — writes them to a `mktemp -d` 0700
   directory removed on exit, sets `OPENMEDIA_TELEGRAM_API_DIR`; otherwise hosted. Never echoes
   values.
@@ -88,11 +88,11 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
 
 - [ ] T013 Pin the published server image in `Dockerfile` (`ARG TELEGRAM_BOT_API_IMAGE=…@sha256`,
   stage, `COPY`, `--version` in the `RUN` check) using the digest from the T001 run.
-- [ ] T014 `--send-notice <chat_id>` in `src/openmedia/__main__.py` per contract. Tests in
+- [X] T014 `--send-notice <chat_id>` in `src/openmedia/__main__.py` per contract. Tests in
   `tests/integration/test_send_notice.py`: local mode posts to the fake loopback server, hosted
   posts to the hosted URL (fake), stdin limit, exit codes, nothing printed but the fixed failure
   line.
-- [ ] T015 `deploy/updater/openmedia_updater/`: `Deployment.local_mode()` (`compose.py`),
+- [X] T015 `deploy/updater/openmedia_updater/`: `Deployment.local_mode()` (`compose.py`),
   `telegram.py` local branch (token-less HEAD probe, proxies ignored; `send` via
   `compose exec -T openmedia python -m openmedia --send-notice <chat_id>`), `status` line,
   install-check message. Tests: `tests/contract/test_updater_telegram.py` (no token request in
