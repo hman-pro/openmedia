@@ -19,6 +19,8 @@ Spec-kit drives this repo. Read before writing code:
 | `specs/003-streamlined-bot-ux/contracts/` | Touching what users see or which version is picked |
 | `specs/004-linkedin-share-links/tasks.md` | Working on LinkedIn short links or post recognition |
 | `specs/004-linkedin-share-links/contracts/` | Touching LinkedIn address recognition, short-link resolution, or refusal diagnostics |
+| `specs/011-local-bot-api-server/tasks.md` | Working on local mode, the server child, by-path delivery or the 512 MiB cap |
+| `specs/011-local-bot-api-server/contracts/` | Touching local-mode config, the server build and pin, or the updater's local mode |
 | `.specify/memory/constitution.md` | A change adds a service, dependency, or platform |
 
 `.specify/feature.json` holds one repo-global `feature_directory`. Switching features
@@ -63,6 +65,23 @@ edits other settings or the credential, never starts a bot the operator stopped,
 logs the token or the operator chat ID. Controlled tests use the fakes in
 `tests/fixtures/updater/`.
 
+## Local Bot API server (011)
+
+Read `specs/011-local-bot-api-server/tasks.md` and its contracts when changing local mode, the
+server child, by-path delivery, the updater's local mode or the server build. Local mode turns on
+when `api_id` and `api_hash` files exist in `OPENMEDIA_TELEGRAM_API_DIR`; otherwise nothing
+changes. The effective cap (`Settings.max_file_bytes`) is 536,870,912 (512 MiB), hosted 50,000,000;
+no literal cap lives outside `config.py`. The `telegram-bot-api` child runs `--local` on
+127.0.0.1:8081 with only `PATH`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, stdin/stdout/stderr
+`/dev/null`, never the token; startup runs a hosted `logOut` first, and a child exit ends the bot.
+Delivery hard-links the file into the request's `send/` directory and passes the `Path`
+(`file://`); covers stay multipart. Health only counts a poll while a token-less
+`HEAD https://api.telegram.org/` succeeded within 90 s. The updater switches mode when either
+credential file exists in the deploy directory, never reads it, probes with that HEAD instead of
+`getMe`, and sends notices through `--send-notice`. The server binary comes from
+`.github/workflows/telegram-bot-api.yml`, pinned as `TELEGRAM_BOT_API_IMAGE` in the Dockerfile
+and `release/source-policy.json`; change all three together.
+
 ## Working rhythm
 
 One branch per feature, one commit per phase.
@@ -87,9 +106,9 @@ Phases are strictly sequential: Setup → Foundational → US1 → US2 → US3 �
 - **YouTube uses `player_client=default,android`.** `default` supplies fetchable adaptive
   streams; `android` pins muxed format 18. `ios` is SABR-only and unusable. Change the list
   only with fresh live evidence (research §6).
-- **Delivery cap is 50,000,000 bytes because Telegram's hosted Bot API caps uploads at
-  50 MB.** Raising it needs a local Bot API server, which is a second service and a plan
-  revision.
+- **Delivery cap is 50,000,000 bytes in hosted mode because Telegram's hosted Bot API caps
+  uploads at 50 MB.** Local mode (011) raises it to 536,870,912 through the child Bot API
+  server inside the one container; any other raise still needs a plan revision.
 - **Anonymous access only.** No stored cookies, logins, or source credentials. Cookies a
   source issues to a logged-out visitor may be held in memory for one worker operation and
   discarded; they are never persisted, shared across requests, or supplied by an operator

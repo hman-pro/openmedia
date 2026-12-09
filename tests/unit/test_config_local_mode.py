@@ -207,3 +207,12 @@ def test_credential_never_in_repr_or_str(tmp_path: Path) -> None:
         assert API_HASH not in text
         assert API_ID not in text
         assert TOKEN not in text
+
+
+def test_empty_local_limits_fall_back_to_their_defaults(tmp_path: Path) -> None:
+    # Compose passes ${VAR:-} so an unset deploy.env line arrives as an empty string.
+    write_credentials(tmp_path)
+    settings = Settings.from_env(environment(
+        tmp_path, OPENMEDIA_LOCAL_MAX_FILE_BYTES="", OPENMEDIA_LOCAL_WORKSPACE_BYTES=""))
+    assert settings.max_file_bytes == CAP
+    assert settings.workspace_bytes == 2 * CAP * 2

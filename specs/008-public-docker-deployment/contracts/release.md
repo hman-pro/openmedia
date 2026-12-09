@@ -29,6 +29,14 @@ attestation storage-record creation. All actions use reviewed full SHA pins with
 comments; tools/images use exact release/checksum or digest pins. Actual pins are resolved
 and recorded at implementation, not guessed in planning. Record hosted runner versions.
 
+**Amendment (2026-12-09, feature 011)**: the pinned image inputs are now four, not three: the
+`Dockerfile` gains `ARG TELEGRAM_BOT_API_IMAGE=ghcr.io/hman-pro/openmedia-telegram-bot-api:<tag>@sha256:<index>`,
+a server binary built by `.github/workflows/telegram-bot-api.yml` and copied into the image, and
+`publish.audit_pins` checks `ARG (PYTHON|UV|DENO|TELEGRAM_BOT_API)_IMAGE`. `release/source-policy.json`
+gains the component `telegram-bot-api` (with `td`), whose binary checksums must agree with the
+collector mapping and the Dockerfile pin, so the sources release carries its source and BSL-1.0
+notices. See `specs/011-local-bot-api-server/contracts/server-build.md`.
+
 ## Stage boundaries and required checks
 
 | Boundary | Required checks / failure outcome |

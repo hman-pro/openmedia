@@ -96,6 +96,14 @@ and never retrying an ambiguous upload apply to both methods.
 and limits. The 50 MB cap and the 15-minute expiry in `/help` must match
 `MAX_HOSTED_FILE_BYTES` and `SELECTION_SECONDS`.
 
+**Amendment (2026-12-09, feature 011)**: the limit bullet and the profile description follow the
+effective cap, so the strings below are the hosted-mode texts. In local mode (`help_text` and
+`description_text` in `src/openmedia/bot.py`) the bullet is
+`• Files over 512 MB can't be sent.` (no "Telegram's limit" clause) and the description reads
+`… Files up to 512 MB. Tap Start, then paste a link.` The figure is the cap divided by 1,048,576,
+rounded down, in local mode and by 1,000,000 in hosted mode; an operator-lowered cap shows its own
+figure. See `specs/011-local-bot-api-server/contracts/local-runtime.md` "Texts".
+
 `/start`: "Send me one public YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and I'll send the file back.
 Details: /help"
 
@@ -124,7 +132,7 @@ as a background task. A failure is logged by exception type only and never block
 
 Description (≤512 characters, shown in an empty chat before `/start`): "Send one public
 YouTube, YouTube Music, SoundCloud, LinkedIn, or Instagram link and get the media file back, unchanged. Files up to
-50 MB. Tap Start, then paste a link."
+50 MB. Tap Start, then paste a link." (amended by 011: `512 MB` in local mode)
 
 Short description (≤120 characters, shown on the profile and when shared): "Public YouTube,
 YouTube Music, SoundCloud, LinkedIn, and Instagram media, sent back unchanged."

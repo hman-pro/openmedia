@@ -109,7 +109,7 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
   policy checksums = collector mapping path = Dockerfile ARG image (`test_server_build.py`).
 - [ ] T017 `scripts/smoke-container.sh` + `tests/fixtures/deployment/probe.py`: writable workspace
   volume, `telegram-bot-api --version`, still `--network none`, read-only elsewhere.
-- [ ] T018 Records: amend 001 (cap), 003 (help text), 008 (configuration, release inputs), 010
+- [X] T018 Records: amend 001 (cap), 003 (help text), 008 (configuration, release inputs), 010
   (`spec.md` clarification/FR-008/FR-010, `contracts/updater-cli.md`) with pointers to 011;
   CLAUDE.md "Local Bot API server (011)" section and the delivery-cap bullet; `validation.md` with
   controlled results and the operator-run checks still open.

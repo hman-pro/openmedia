@@ -30,7 +30,12 @@ def test_shared_variables_keep_hosted_defaults_and_no_local_default_leaks():
     assert 'OPENMEDIA_MAX_FILE_BYTES: ${OPENMEDIA_MAX_FILE_BYTES:-50000000}' in COMPOSE
     assert 'OPENMEDIA_WORKSPACE_BYTES: ${OPENMEDIA_WORKSPACE_BYTES:-134217728}' in COMPOSE
     assert 'OPENMEDIA_WORK_DIR: /tmp/openmedia' in COMPOSE
-    assert 'OPENMEDIA_LOCAL' not in COMPOSE.replace('OPENMEDIA_TELEGRAM_API_HOST_DIR', '')
+    local_lines = [line.strip() for line in COMPOSE.splitlines()
+                   if 'OPENMEDIA_LOCAL' in line and not line.lstrip().startswith('#')]
+    assert local_lines == [
+        'OPENMEDIA_LOCAL_MAX_FILE_BYTES: ${OPENMEDIA_LOCAL_MAX_FILE_BYTES:-}',
+        'OPENMEDIA_LOCAL_WORKSPACE_BYTES: ${OPENMEDIA_LOCAL_WORKSPACE_BYTES:-}',
+    ]
 
 
 def test_env_example_documents_local_limits_commented_out():
@@ -44,3 +49,9 @@ def test_dockerfile_prepares_the_local_work_directory_for_uid_10001():
     assert 'chown 10001:10001 /var/lib/openmedia/work' in DOCKERFILE
     assert 'chmod 0700 /var/lib/openmedia/work' in DOCKERFILE
     assert 'OPENMEDIA_LOCAL_WORK_DIR=/var/lib/openmedia/work' in DOCKERFILE
+
+
+def test_local_limits_reach_the_container_and_stay_empty_by_default():
+    # Empty means "use the code default" (2 x cap x workers for the workspace).
+    assert 'OPENMEDIA_LOCAL_MAX_FILE_BYTES: ${OPENMEDIA_LOCAL_MAX_FILE_BYTES:-}' in COMPOSE
+    assert 'OPENMEDIA_LOCAL_WORKSPACE_BYTES: ${OPENMEDIA_LOCAL_WORKSPACE_BYTES:-}' in COMPOSE

@@ -200,6 +200,9 @@ requests from two different users; verify the response and destination for each.
 - **FR-010**: Known unusable options MUST be excluded from selection with an explanation.
   Unknown sizes MAY be attempted, but detected resource or delivery-limit violations MUST
   terminate the request with a next step (Story 2.3–2.5; resource edge cases).
+  **Amendment (2026-12-09)**: the delivery limit these requirements refer to is the effective
+  cap. Hosted mode keeps 50,000,000 bytes; local mode raises it to 536,870,912 bytes (or the
+  operator's lower value). See `specs/011-local-bot-api-server/contracts/local-runtime.md`.
 - **FR-011**: Each failed request MUST leave its active state, identify the failed stage
   and a next step when the bot can communicate, and hide credentials and internal error
   details. Notification failure MUST NOT prevent request termination or cleanup

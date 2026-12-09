@@ -265,13 +265,16 @@ class Settings:
                 raise ConfigError("OPENMEDIA_LOCAL_WORK_DIR must be an absolute path")
             if _inside_or_equal(local_dir, Path(os.path.normpath(hosted_work_dir))):
                 raise ConfigError("OPENMEDIA_LOCAL_WORK_DIR must be outside OPENMEDIA_WORK_DIR")
+            # Compose passes these as ${VAR:-}: an empty value means "use the default".
+            local_values = {name: value for name, value in values.items()
+                            if not (name.startswith("OPENMEDIA_LOCAL_") and value == "")}
             max_file_bytes = _positive_integer(
-                values, "OPENMEDIA_LOCAL_MAX_FILE_BYTES", MAX_LOCAL_FILE_BYTES)
+                local_values, "OPENMEDIA_LOCAL_MAX_FILE_BYTES", MAX_LOCAL_FILE_BYTES)
             if max_file_bytes > MAX_LOCAL_FILE_BYTES:
                 raise ConfigError(
                     f"OPENMEDIA_LOCAL_MAX_FILE_BYTES cannot exceed {MAX_LOCAL_FILE_BYTES}")
             workspace_bytes = _positive_integer(
-                values, "OPENMEDIA_LOCAL_WORKSPACE_BYTES", 2 * max_file_bytes * max_workers)
+                local_values, "OPENMEDIA_LOCAL_WORKSPACE_BYTES", 2 * max_file_bytes * max_workers)
             if workspace_bytes < 2 * max_file_bytes:
                 raise ConfigError(
                     "OPENMEDIA_LOCAL_WORKSPACE_BYTES must be at least twice "

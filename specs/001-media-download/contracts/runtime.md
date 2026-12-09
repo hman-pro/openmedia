@@ -26,6 +26,11 @@ group, and is killed and reaped with it.
 | OPENMEDIA_DIAGNOSTIC_LOG_DIR | `/var/log/openmedia` | Flag on only: absolute, outside `OPENMEDIA_WORK_DIR`, creatable and writable (amended by 002) |
 | OPENMEDIA_DIAGNOSTIC_LOG_LEVEL | `DEBUG` | Flag on only: same level names as `OPENMEDIA_LOG_LEVEL` (amended by 002) |
 
+**Amendment (2026-12-09)**: `50000000` is the hosted-mode cap. When the operator supplies the
+Telegram API credential (local mode), the effective cap is `OPENMEDIA_LOCAL_MAX_FILE_BYTES`
+(default and maximum 536,870,912) and replaces `OPENMEDIA_MAX_FILE_BYTES`. See
+`specs/011-local-bot-api-server/contracts/local-runtime.md`.
+
 Fixed acceptance values: inspection 60s, selection expiry 900s, processing 600s, cleanup 900s.
 Changing them requires a spec update, rather than undocumented environment overrides.
 Reserve the final five seconds of each inspection/processing deadline for cancellation
