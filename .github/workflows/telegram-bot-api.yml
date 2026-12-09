@@ -57,7 +57,10 @@ jobs:
               mv "/build/telegram-bot-api/td-${TD_COMMIT}" /build/telegram-bot-api/td
               cmake -S /build/telegram-bot-api -B /build/out -DCMAKE_BUILD_TYPE=Release
               cmake --build /build/out --target telegram-bot-api -j4
-              /build/out/telegram-bot-api --version | tee /dev/stderr | grep -F "Bot API 10.5"
+              # --version may exit non-zero after printing; judge it by its output only.
+              version=$(/build/out/telegram-bot-api --version 2>&1 || true)
+              printf "%s\n" "$version"
+              case "$version" in *"Bot API 10.5"*) ;; *) echo "unexpected version: $version" >&2; exit 1 ;; esac
               cp /build/out/telegram-bot-api /out/telegram-bot-api
             '
           sha256sum out/telegram-bot-api
