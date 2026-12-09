@@ -119,10 +119,11 @@ jobs:
             mkdir "$context"
             install -m 0755 "binaries/telegram-bot-api-${arch}/telegram-bot-api" "$context/telegram-bot-api"
             printf 'FROM scratch\nCOPY telegram-bot-api /telegram-bot-api\n' > "$context/Dockerfile"
+            # The default docker driver cannot push by digest, so push a per-arch tag and read
+            # its digest back; the index below is what the Dockerfile pins.
             docker buildx build --platform "linux/${arch}" --provenance=false --sbom=false \
-              --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true" \
-              --metadata-file "${context}.json" "$context"
-            refs+=(--ref "${IMAGE}@$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "${context}.json")")
+              --tag "${IMAGE}:${IMAGE_TAG}-${arch}" --push "$context"
+            refs+=(--ref "${IMAGE}@$(regctl image digest "${IMAGE}:${IMAGE_TAG}-${arch}")")
           done
           regctl index create "${IMAGE}:${IMAGE_TAG}" "${refs[@]}"
           digest=$(regctl image digest "${IMAGE}:${IMAGE_TAG}")
