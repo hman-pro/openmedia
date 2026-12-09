@@ -754,6 +754,17 @@
       "incorporated_sources": [],
       "kind": "debian",
       "license": "Debian package copyright and common-license texts",
+      "name": "libdbus-1-3",
+      "source_identity": {
+        "name": "dbus",
+        "version": "1.14.10-1~deb12u2"
+      },
+      "version": "1.14.10-1~deb12u2"
+    },
+    {
+      "incorporated_sources": [],
+      "kind": "debian",
+      "license": "Debian package copyright and common-license texts",
       "name": "libdc1394-25",
       "source_identity": {
         "name": "libdc1394",

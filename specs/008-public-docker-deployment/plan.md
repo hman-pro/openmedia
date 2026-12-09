@@ -277,6 +277,11 @@ CVE-2026-12912, CVE-2026-18495, CVE-2026-52490) as a transitive `ffmpeg` depende
 both architectures, with every explicit pin unchanged. Its exact binary/source identity is
 approved the same way, retaining `+deb12u4`; see research.md.
 
+On December 9 the `sources` job of PR #8 found it again for Debian `libdbus-1-3`: APT
+selected the security revision `1.14.10-1~deb12u2` (DLA-4972-1) as a transitive `ffmpeg`
+dependency, with every explicit pin unchanged. Its exact binary/source identity is approved
+the same way, retaining `~deb12u1`; see research.md.
+
 ### Phase 7 maintenance acceptance host adjustment (T065)
 
 On November 26 the operator chose to run T065 on the production host already used by

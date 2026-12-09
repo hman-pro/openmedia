@@ -686,6 +686,43 @@ authenticated source collection. The collector already resolves `deb-src` from l
 `debian-security`, so no new snapshot is needed. Already-published releases are unaffected;
 the next release needs a complete gated workflow on a new immutable tag pair.
 
+### Reviewed dbus transitive security update — 2026-12-09
+
+The `sources` job of PR #8 (feature 011, run 48344776264) failed at policy resolution:
+Debian `libdbus-1-3` `1.14.10-1~deb12u2` was installed, while the policy reviewed only
+`1.14.10-1~deb12u1`. It arrives through APT dependency resolution for the pinned `ffmpeg`;
+no explicit Python/uv/Deno/FFmpeg or application pin changed. Comparing every installed
+Debian package of the locally built arm64 image against the policy showed it as the sole
+unreviewed entry.
+
+Reviewed [DLA-4972-1](https://lists.debian.org/debian-lts-announce/2026/12/msg00018.html)
+(Debian LTS, 2026-12-08), which fixes CVE-2026-120749 (denial of service when a driver
+broadcast cannot reach a monitored bus), CVE-2026-128886 (denial of service on the
+`nonce-tcp:` transport), CVE-2026-128987 (local denial of service via EPIPE), and
+CVE-2026-143951 / CVE-2026-143952 (privilege escalation and `dbus-daemon` denial of service
+via forged replies) in bookworm at exactly this version. Downloaded the `.dsc` and Debian
+archives of both revisions over HTTPS from `deb.debian.org`:
+
+| File | SHA256 |
+|---|---|
+| `dbus_1.14.10-1~deb12u2.dsc` | `0c3e134a6144a35f0056845cdd6d68a298010daec1db31bce36da257af3a83ee` |
+| `dbus_1.14.10-1~deb12u2.debian.tar.xz` | `c340bcb10a1f34373295e2de4453fddd1edb763a58ea9b6a0f2af86eb464aefe` |
+| `dbus_1.14.10-1~deb12u1.debian.tar.xz` (previous) | `3dffba1d320ad4be65d87174953fd8a795e3de0886d01a9b85abdba8d107c810` |
+
+The Debian archive hash matches the `.dsc`, which names the unchanged upstream
+`dbus_1.14.10.orig.tar.xz` (SHA256
+`ba1f21d2bd9d339da2d4aa8780c09df32fea87998b73da24f49ab9df1e36a50f`). Comparing the previous
+and current Debian packaging found a changelog entry, a changed `patches/series`, twelve new
+patches (upstream backports for the CVEs above and their tests) and one removed
+`debian/.gitignore`. `debian/copyright` (SHA256
+`4cfc9f33368f3b95429992704c96fa598818ec796046426a9979ce4d9b8b1900`) is byte-identical, so
+license and notice obligations are unchanged.
+
+Add this exact binary/source version to `release/source-policy.json`, retaining the earlier
+reviewed version, under the same rules as above: no wildcards, no bypass of authenticated
+source collection, no new snapshot. Already-published releases are unaffected; the next
+release needs a complete gated workflow on a new immutable tag pair.
+
 ## End-to-end acceptance client — 2026-11-27 (T068)
 
 **Decision**: Keep the T066 automated client as an opt-in pytest suite (`tests/e2e`,
