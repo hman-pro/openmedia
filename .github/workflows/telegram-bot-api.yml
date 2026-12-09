@@ -1,0 +1,134 @@
+name: Telegram Bot API server build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 011-local-bot-api-server]
+    paths: ['.github/workflows/telegram-bot-api.yml']
+permissions:
+  contents: read
+concurrency:
+  group: openmedia-telegram-bot-api
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/hman-pro/openmedia-telegram-bot-api
+  IMAGE_TAG: 10.5-5df614c
+  # Same digest as ARG PYTHON_IMAGE in the Dockerfile (a controlled test keeps them equal).
+  PYTHON_IMAGE: python:3.13.15-slim-bookworm@sha256:ed86c82274b3c69b52fb5820f358f0bd7df0b603332063cb5c6e32bd220c3e6e
+  BOT_API_COMMIT: 5df614c91dab8662cfbb24a501ec89949fdcfebb
+  BOT_API_SHA256: 2b9db27b02c6b9a92155e9382e608cb7f6a22514d1753f73da713a63a2f701f9
+  TD_COMMIT: f10611ee1f03f91ddae8185483a1ccfd3d664668
+  TD_SHA256: adf30aca2355566c37c2ce280440fd1fc46688345e54907a679449c117487ce0
+jobs:
+  build:
+    if: github.repository_id == '1380348601'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - name: Fetch the pinned source tarballs and verify their checksums
+        run: |
+          set -euo pipefail
+          mkdir -p src out
+          curl --fail --silent --show-error --location \
+            "https://codeload.github.com/tdlib/telegram-bot-api/tar.gz/${BOT_API_COMMIT}" -o src/telegram-bot-api.tar.gz
+          curl --fail --silent --show-error --location \
+            "https://codeload.github.com/tdlib/td/tar.gz/${TD_COMMIT}" -o src/td.tar.gz
+          printf '%s  %s\n' "$BOT_API_SHA256" src/telegram-bot-api.tar.gz "$TD_SHA256" src/td.tar.gz | sha256sum --check --strict
+      - name: Build inside the runtime base image
+        run: |
+          set -euo pipefail
+          docker run --rm --volume "$PWD/src:/src:ro" --volume "$PWD/out:/out" \
+            --env BOT_API_COMMIT --env TD_COMMIT "$PYTHON_IMAGE" bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends make git zlib1g-dev libssl-dev gperf cmake g++
+              mkdir /build
+              tar -xzf /src/telegram-bot-api.tar.gz -C /build
+              mv "/build/telegram-bot-api-${BOT_API_COMMIT}" /build/telegram-bot-api
+              tar -xzf /src/td.tar.gz -C /build/telegram-bot-api
+              rm -rf /build/telegram-bot-api/td
+              mv "/build/telegram-bot-api/td-${TD_COMMIT}" /build/telegram-bot-api/td
+              cmake -S /build/telegram-bot-api -B /build/out -DCMAKE_BUILD_TYPE=Release
+              cmake --build /build/out --target telegram-bot-api -j4
+              /build/out/telegram-bot-api --version | tee /dev/stderr | grep -F "Bot API 10.5"
+              cp /build/out/telegram-bot-api /out/telegram-bot-api
+            '
+          sha256sum out/telegram-bot-api
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: telegram-bot-api-${{ matrix.arch }}
+          path: out/telegram-bot-api
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+      pushed: ${{ steps.index.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: binaries
+      - name: Push one scratch image per architecture and join them into an index
+        id: index
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release/install_tools.py --output "$RUNNER_TEMP/tools" regctl
+          python3 scripts/release/install_tools.py --output "$HOME/.docker/cli-plugins" buildx
+          export PATH="$RUNNER_TEMP/tools:$PATH"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_TOKEN" | regctl registry login ghcr.io --user "$GITHUB_ACTOR" --pass-stdin
+          {
+            echo '### Telegram Bot API server 10.5 (5df614c)'
+            for arch in amd64 arm64; do
+              echo "- ${arch} binary sha256: $(sha256sum "binaries/telegram-bot-api-${arch}/telegram-bot-api" | cut -d' ' -f1)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          if regctl image digest "${IMAGE}:${IMAGE_TAG}" >/dev/null 2>&1; then
+            digest=$(regctl image digest "${IMAGE}:${IMAGE_TAG}")
+            echo "- tag ${IMAGE_TAG} already exists; nothing pushed" >> "$GITHUB_STEP_SUMMARY"
+            echo "- index digest: ${digest}" >> "$GITHUB_STEP_SUMMARY"
+            echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          refs=()
+          for arch in amd64 arm64; do
+            context="image-${arch}"
+            mkdir "$context"
+            install -m 0755 "binaries/telegram-bot-api-${arch}/telegram-bot-api" "$context/telegram-bot-api"
+            printf 'FROM scratch\nCOPY telegram-bot-api /telegram-bot-api\n' > "$context/Dockerfile"
+            docker buildx build --platform "linux/${arch}" --provenance=false --sbom=false \
+              --output "type=image,name=${IMAGE},push-by-digest=true,name-canonical=true,push=true" \
+              --metadata-file "${context}.json" "$context"
+            refs+=(--ref "${IMAGE}@$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "${context}.json")")
+          done
+          regctl index create "${IMAGE}:${IMAGE_TAG}" "${refs[@]}"
+          digest=$(regctl image digest "${IMAGE}:${IMAGE_TAG}")
+          echo "- index digest: ${digest}" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.index.outputs.pushed == 'true'
+        with:
+          subject-name: ghcr.io/hman-pro/openmedia-telegram-bot-api
+          subject-digest: ${{ steps.index.outputs.digest }}
+          create-storage-record: false
