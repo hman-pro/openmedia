@@ -10,6 +10,7 @@ from dataclasses import replace
 from typing import Any, Iterable, Mapping, Protocol, Sequence, runtime_checkable
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
+from openmedia.config import MAX_HOSTED_FILE_BYTES
 from openmedia.models import FormatOption, MediaMetadata
 
 
@@ -362,7 +363,8 @@ class InspectInput:
     response_limit: int = MAX_INSPECTION_RESULT_BYTES
     metadata_limit: int = MAX_METADATA_BYTES
     thumbnail_limit: int = MAX_THUMBNAIL_BYTES
-    output_limit: int = 50_000_000
+    # Hosted-mode default only; the parent always sends the effective cap (config.Settings.max_file_bytes).
+    output_limit: int = MAX_HOSTED_FILE_BYTES
     operation: Operation = field(default=Operation.INSPECT, init=False)
 
     def __post_init__(self) -> None:

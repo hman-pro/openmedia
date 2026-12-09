@@ -48,6 +48,7 @@ addopts = "--strict-markers --strict-config -m 'not live and not e2e'"
 
 markers = [
     "live: opt-in check that reaches a real upstream source. Excluded by default; run deliberately with `uv run pytest -m live`.",
+    "loopback: controlled test that may connect to the literal address 127.0.0.1 only (a fake local Bot API server or fake child process); every other address stays blocked.",
     "e2e: opt-in end-to-end check that drives a running bot from a Telegram test account. Excluded by default; run with `uv run --group e2e pytest -m e2e` (tests/e2e/README.md).",
 ]
 

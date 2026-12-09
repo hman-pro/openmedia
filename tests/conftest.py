@@ -67,21 +67,32 @@ def block_network(request: pytest.FixtureRequest) -> Iterator[None]:
     real_getaddrinfo = socket.getaddrinfo
 
     inet_families = {socket.AF_INET, socket.AF_INET6}
+    # Feature 011: only a test marked ``loopback`` may reach the literal address 127.0.0.1
+    # (a fake local Bot API server or fake child on a test-chosen port). Every other
+    # address, and every name resolution, stays blocked for it too.
+    loopback_only = request.node.get_closest_marker("loopback") is not None
+
+    def is_loopback(address: Any) -> bool:
+        return loopback_only and isinstance(address, tuple) and bool(address) and address[0] == "127.0.0.1"
 
     def guarded_connect(self: socket.socket, address: Any) -> Any:
-        if self.family in inet_families:
+        if self.family in inet_families and not is_loopback(address):
             raise _blocked(f"socket.connect to {address!r}")
         return real_connect(self, address)
 
     def guarded_connect_ex(self: socket.socket, address: Any) -> Any:
-        if self.family in inet_families:
+        if self.family in inet_families and not is_loopback(address):
             raise _blocked(f"socket.connect_ex to {address!r}")
         return real_connect_ex(self, address)
 
     def guarded_create_connection(address: Any, *args: Any, **kwargs: Any) -> Any:
+        if is_loopback(address):
+            return real_create_connection(address, *args, **kwargs)
         raise _blocked(f"socket.create_connection to {address!r}")
 
     def guarded_getaddrinfo(host: Any, port: Any, *args: Any, **kwargs: Any) -> Any:
+        if loopback_only and host == "127.0.0.1":
+            return real_getaddrinfo(host, port, *args, **kwargs)
         raise _blocked(f"DNS resolution of {host!r}")
 
     socket.socket.connect = guarded_connect  # type: ignore[method-assign]
@@ -105,13 +116,18 @@ def block_network(request: pytest.FixtureRequest) -> Iterator[None]:
 class RecordedCall:
     """One Bot API call as python-telegram-bot actually serialized it."""
 
-    __slots__ = ("method", "url", "parameters")
+    __slots__ = ("method", "url", "parameters", "contains_files", "multipart")
 
     def __init__(self, url: str, method: str, request_data: RequestData | None) -> None:
         self.url = url
         self.method = url.rsplit("/", 1)[-1]
         self.parameters: dict[str, Any] = (
             dict(request_data.parameters) if request_data is not None else {}
+        )
+        # Which parts went out as multipart/form-data (feature 011 asserts media is not one).
+        self.contains_files: bool = bool(request_data is not None and request_data.contains_files)
+        self.multipart: dict[str, Any] = (
+            dict(request_data.multipart_data) if request_data is not None and request_data.contains_files else {}
         )
 
     def __repr__(self) -> str:  # pragma: no cover - diagnostic only

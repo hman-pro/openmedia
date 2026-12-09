@@ -1130,3 +1130,81 @@ async def test_downloading_failure_names_the_stage_once(
     await tap_video(flow, user_id=38)
 
     assert flow.status_edits()[-1] == (RUNTIME_PHOTO_CARD_ID, f"Video — downloading {outcome}. Retry the link later.")
+
+
+# --- Feature 011 T009: a long video's audio crosses the hosted cap -----------------------
+
+LOCAL_LIMIT = 536_870_912
+LONG_VIDEO_SECONDS = 10_784
+
+
+def long_video_result(limit: int) -> InspectResult:
+    """A 3-hour video whose every stream with sound is between 66 and 184 MB."""
+    info = json.loads((FIXTURES / "youtube-video.json").read_text())
+    info["duration"] = LONG_VIDEO_SECONDS
+    sizes = {"18": 66_000_000, "137": 20_000_000, "140": 184_000_000}
+    for row in info["formats"]:
+        if row["format_id"] in sizes:
+            row["filesize"] = sizes[row["format_id"]]
+    return normalize_info(info, max_file_bytes=limit)
+
+
+def harness_with_limit(tmp_path: Path, limit: int) -> Harness:
+    harness = Harness(tmp_path, long_video_result(limit))
+    original = harness.workflow
+
+    def workflow() -> MediaWorkflow:
+        built = original()
+        built.max_file_bytes = limit
+        return built
+
+    harness.workflow = workflow  # type: ignore[method-assign]
+    return harness
+
+
+async def test_hosted_mode_reports_the_long_videos_audio_as_too_large(tmp_path: Path) -> None:
+    harness = harness_with_limit(tmp_path, LIMIT)
+    await harness.workflow().submit(user_id=7, chat_id=77, text=harness.result.metadata.canonical_url,
+        chat_type="private")
+    [card] = harness.cards
+    assert [kind_of(option) for option in card.options] == [ChoiceKind.SILENT]
+    assert dict(card.missing)[ChoiceKind.AUDIO] == "too_large"
+    assert dict(card.missing)[ChoiceKind.VIDEO] == "too_large"
+
+
+async def test_local_mode_offers_and_delivers_the_184_mb_audio_by_path(tmp_path: Path) -> None:
+    import os
+    from urllib.parse import unquote, urlsplit
+
+    from telegram import Bot
+
+    from tests.conftest import FAKE_BOT_TOKEN, FakeTelegramTransport
+
+    harness = harness_with_limit(tmp_path, LOCAL_LIMIT)
+    transport = FakeTelegramTransport()
+    transport.queue_result("sendDocument", {"message_id": 99, "date": 0, "chat": {"id": 77, "type": "private"}})
+    bot = Bot(FAKE_BOT_TOKEN, request=transport, get_updates_request=FakeTelegramTransport(), local_mode=True)
+
+    async def deliver(request, downloaded):
+        return await deliver_media(bot, request=request, downloaded=downloaded, owned_directory=tmp_path,
+            max_file_bytes=LOCAL_LIMIT, deadline=request.processing_deadline, local_mode=True)
+
+    harness.deliver = deliver  # type: ignore[method-assign]
+    workflow = harness.workflow()
+    request = await workflow.submit(user_id=7, chat_id=77, text=harness.result.metadata.canonical_url,
+        chat_type="private")
+
+    [card] = harness.cards
+    kinds = {kind_of(option): option for option in card.options}
+    assert set(kinds) == {ChoiceKind.VIDEO, ChoiceKind.SILENT, ChoiceKind.AUDIO}
+    audio = kinds[ChoiceKind.AUDIO]
+    assert audio.source_format_id == "140" and audio.size_bytes == 184_000_000
+    assert not dict(card.missing)
+
+    delivered = await workflow.select(request_id=request.request_id, user_id=7, chat_id=77,
+        preview_message_id=CARD_MESSAGE_ID, option_id=audio.option_id)
+    assert delivered.status == "confirmed"
+    [call] = transport.calls_to("sendDocument")
+    sent = Path(unquote(urlsplit(call.parameters["document"]).path))
+    assert call.parameters["document"].startswith("file://") and "document" not in call.multipart
+    assert os.stat(sent).st_ino == os.stat(tmp_path / "selected.m4a").st_ino

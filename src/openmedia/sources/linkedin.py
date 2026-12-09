@@ -280,9 +280,9 @@ class LinkedInImageAdapter:
             raise SourceAdapterError(ErrorCategory.INVALID_SOURCE_RESPONSE, stage="inspection") from exc
         availability = Availability.SELECTABLE
         reason = None
-        if size is not None and size > 50_000_000:
+        if size is not None and size > request.output_limit:
             availability = Availability.EXCLUDED
-            reason = "File exceeds the 50000000-byte delivery limit"
+            reason = f"File exceeds the {request.output_limit}-byte delivery limit"
         option = replace(
             result.options[0],
             extension=image_format[0],

@@ -210,7 +210,7 @@ def test_worker_child_applies_the_socket_guard_around_library_code(monkeypatch, 
 
     monkeypatch.setattr(sources.SourceRouter, "inspect", inspect)
     message = {"operation": "inspect", "source_url": "https://youtu.be/abcDEF12345", "request_id": "a" * 32,
-        "work_directory": str(tmp_path), "deadline": time.monotonic() + 30}
+        "work_directory": str(tmp_path), "deadline": time.monotonic() + 30, "output_limit": 50_000_000}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(message) + "\n"))
     guarded_before = socket.getaddrinfo
 
@@ -235,7 +235,7 @@ def test_worker_child_reports_network_failures_as_timeout_not_internal(monkeypat
 
     monkeypatch.setattr(sources.SourceRouter, "inspect", inspect)
     message = {"operation": "inspect", "source_url": "https://youtu.be/abcDEF12345", "request_id": "a" * 32,
-        "work_directory": str(tmp_path), "deadline": time.monotonic() + 30}
+        "work_directory": str(tmp_path), "deadline": time.monotonic() + 30, "output_limit": 50_000_000}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(message) + "\n"))
 
     assert workers._child_main() == 1

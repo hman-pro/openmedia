@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import shutil
+import signal
 import sys
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -24,7 +25,10 @@ from telegram.request import HTTPXRequest
 from openmedia.bot import (build_card, publish_profile, register_handlers, send_card,
     stage_outcome, update_status)
 from openmedia.choices import ChoiceKind, ChoiceSet, kind_of
-from openmedia.config import ConfigError, Settings
+from openmedia.bot_api_server import (BotApiServer, BotApiServerError, Reachability, TokenRejected,
+    hosted_log_out, local_base_urls)
+from openmedia.config import (HEALTH_FILENAME, MAX_HOSTED_FILE_BYTES, ConfigError, DeliveryMode,
+    Settings)
 from openmedia.coordinator import MediaWorkflow, ParentRateController, RequestRegistry
 from openmedia.delivery import deliver_media
 from openmedia.diagnostics import REQUEST_CONTEXT, configure_diagnostics, redact
@@ -45,7 +49,7 @@ from openmedia.workers import (
 
 
 T = TypeVar("T")
-HEALTH_FILENAME = ".openmedia-health.json"
+SERVER_EXIT_KEY = "openmedia_server_exit"
 HEALTH_MAX_AGE_SECONDS = 90.0
 HEARTBEAT_INTERVAL_SECONDS = 15.0
 # Shutdown budget: 12s owned work + 2s after the SIGKILL backstop + 5s PTB stop = 19s < 20s.
@@ -164,10 +168,16 @@ class ManagedApplication(Application):
 
 
 class HealthTrackingBot(ExtBot[None]):
-    """Record only completed getUpdates calls; failures never refresh health."""
+    """Record only completed getUpdates calls; failures never refresh health.
 
-    def __init__(self, *args: Any, runtime_health: RuntimeHealth, **kwargs: Any) -> None:
+    In local mode the server answers ``getUpdates`` from its own queue even while Telegram is
+    unreachable (011 research R5), so a poll counts only while the token-less reachability
+    signal is fresh.
+    """
+
+    def __init__(self, *args: Any, runtime_health: RuntimeHealth, reachability: Any = None, **kwargs: Any) -> None:
         self._runtime_health = runtime_health
+        self._reachability = reachability
         self._ordinary_messages = OrdinaryMessageLimiter()
         # PTB freezes public Bot attributes, so observers are appended to this private list.
         self._external_observers: list[Callable[[str, str], None]] = []
@@ -198,7 +208,8 @@ class HealthTrackingBot(ExtBot[None]):
 
     async def get_updates(self, *args: Any, **kwargs: Any) -> Any:
         updates = await super().get_updates(*args, **kwargs)
-        self._runtime_health.record_successful_poll()
+        if self._reachability is None or self._reachability.fresh():
+            self._runtime_health.record_successful_poll()
         return updates
 
 
@@ -262,6 +273,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-config", action="store_true")
     mode.add_argument("--healthcheck", action="store_true")
+    mode.add_argument("--send-notice", type=int, metavar="CHAT_ID",
+        help="send the text on stdin (at most 4096 bytes) to CHAT_ID and exit")
     return parser
 
 
@@ -443,6 +456,7 @@ class RuntimeCallbacks:
                 downloaded=result,
                 owned_directory=request.work_directory,
                 max_file_bytes=self.settings.max_file_bytes,
+                local_mode=self.settings.delivery_mode is DeliveryMode.LOCAL,
                 deadline=request.processing_deadline,
                 duration_seconds=request.metadata.duration_seconds if request.metadata else None,
         )
@@ -572,16 +586,24 @@ def run_with_diagnostics(settings: Settings, run: Callable[[], None]) -> None:
 
 
 def validate_local_runtime(settings: Settings) -> None:
+    variable = "OPENMEDIA_LOCAL_WORK_DIR" if settings.delivery_mode is DeliveryMode.LOCAL else "OPENMEDIA_WORK_DIR"
     settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if settings.work_dir.is_symlink() or not settings.work_dir.is_dir():
-        raise ConfigError("OPENMEDIA_WORK_DIR must be an owned writable directory")
+        raise ConfigError(f"{variable} must be an owned writable directory")
     probe = settings.work_dir / ".config-probe"
     try:
         probe.write_bytes(b"")
         probe.unlink()
     except OSError as exc:
-        raise ConfigError("OPENMEDIA_WORK_DIR is not writable") from exc
-    for executable in ("deno", "ffmpeg", "ffprobe"):
+        raise ConfigError(f"{variable} is not writable") from exc
+    local = settings.delivery_mode is DeliveryMode.LOCAL
+    if local:
+        # Health lives on the always-tmpfs OPENMEDIA_WORK_DIR; the volume holds only downloads.
+        hosted = settings.hosted_work_dir or settings.work_dir
+        hosted.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if hosted.is_symlink() or not hosted.is_dir():
+            raise ConfigError("OPENMEDIA_WORK_DIR must be an owned writable directory")
+    for executable in ("deno", "ffmpeg", "ffprobe", *(("telegram-bot-api",) if local else ())):
         if shutil.which(executable) is None:
             raise ConfigError(f"required runtime executable is unavailable: {executable}")
     # yt-dlp runs YouTube challenge scripts from the bundled EJS package with remote
@@ -610,16 +632,21 @@ def validate_diagnostic_directory(directory: Path) -> None:
         ) from exc
 
 
-async def _publish_profile(bot: Any) -> None:
+async def _publish_profile(
+    bot: Any, max_file_bytes: int = MAX_HOSTED_FILE_BYTES, mode: DeliveryMode = DeliveryMode.HOSTED
+) -> None:
     # Cosmetic and best-effort: a failed profile write must never stop the bot from polling.
     try:
-        await publish_profile(bot)
+        await publish_profile(bot, max_file_bytes, mode)
     except Exception as exc:  # noqa: BLE001 - only the type name is logged, never request data
         logging.getLogger("openmedia").warning("openmedia: bot profile not updated (%s)",
             type(exc).__name__)
 
 
-def build_application(settings: Settings) -> tuple[Application[Any, ...], RequestRegistry]:
+def build_application(
+    settings: Settings, *, reachability: Reachability | None = None, server: BotApiServer | None = None
+) -> tuple[Application[Any, ...], RequestRegistry]:
+    """Hosted mode calls this with settings only; local mode adds the server and reachability."""
     registry = RequestRegistry(
         max_workers=settings.max_workers,
         max_pending=settings.max_pending,
@@ -627,9 +654,26 @@ def build_application(settings: Settings) -> tuple[Application[Any, ...], Reques
         processing_seconds=settings.processing_seconds,
     )
 
-    health = RuntimeHealth(settings.work_dir / HEALTH_FILENAME)
+    health = RuntimeHealth(settings.health_path)
+
+    async def watch_server(application: Application[Any, ...]) -> None:
+        assert server is not None
+        code = await server.watch()
+        if code is None:
+            return
+        # The watcher has logged the fixed line and held the 60 s floor: end the run (SIGTERM
+        # makes run_polling stop normally) and let main() turn the flag into exit status 1.
+        application.bot_data[SERVER_EXIT_KEY] = code
+        signal.raise_signal(signal.SIGTERM)
 
     async def post_init(application: Application[Any, ...]) -> None:
+        if reachability is not None:
+            await reachability.check_once()  # so the first poll can already count
+            application.bot_data["openmedia_reachability"] = application.create_task(
+                reachability.run(), name="openmedia-reachability")
+        if server is not None:
+            application.bot_data["openmedia_server_watch"] = application.create_task(
+                watch_server(application), name="openmedia-server-watch")
         callbacks = application.bot_data["openmedia_callbacks"]
         application.bot_data["openmedia_maintenance"] = application.create_task(
             callbacks.maintain(registry),
@@ -640,7 +684,7 @@ def build_application(settings: Settings) -> tuple[Application[Any, ...], Reques
             name="openmedia-health",
         )
         application.bot_data["openmedia_profile"] = application.create_task(
-            _publish_profile(application.bot),
+            _publish_profile(application.bot, settings.max_file_bytes, settings.delivery_mode),
             name="openmedia-profile",
         )
 
@@ -648,7 +692,8 @@ def build_application(settings: Settings) -> tuple[Application[Any, ...], Reques
         await registry.close_admission()
 
     async def post_shutdown(application: Application[Any, ...]) -> None:
-        for key in ("openmedia_maintenance", "openmedia_health_task", "openmedia_profile"):
+        for key in ("openmedia_maintenance", "openmedia_health_task", "openmedia_profile",
+                "openmedia_reachability", "openmedia_server_watch"):
             task = application.bot_data.get(key)
             if task is None:
                 continue
@@ -660,11 +705,17 @@ def build_application(settings: Settings) -> tuple[Application[Any, ...], Reques
         with suppress(OSError, ValueError):
             sweep_work_directories(settings.work_dir, older_than=0)
 
+    endpoint: dict[str, Any] = {}
+    if settings.delivery_mode is DeliveryMode.LOCAL:
+        base_url, base_file_url = local_base_urls()
+        endpoint = {"base_url": base_url, "base_file_url": base_file_url, "local_mode": True,
+            "reachability": reachability}
     bot = HealthTrackingBot(
         token=settings.telegram_bot_token,
         request=HTTPXRequest(connection_pool_size=16),
         get_updates_request=HTTPXRequest(connection_pool_size=1),
         runtime_health=health,
+        **endpoint,
     )
 
     application = (
@@ -690,7 +741,7 @@ def build_application(settings: Settings) -> tuple[Application[Any, ...], Reques
         cleanup=callbacks.cleanup,
         notify_failure=callbacks.notify_failure,
     )
-    register_handlers(application, workflow)
+    register_handlers(application, workflow, settings.max_file_bytes, settings.delivery_mode)
     application.add_error_handler(log_application_error)
     application.bot_data["openmedia_registry"] = registry
     application.bot_data["openmedia_callbacks"] = callbacks
@@ -705,8 +756,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"openmedia: configuration error: {exc}", file=sys.stderr)
         return 2
+    if args.send_notice is not None:
+        return send_notice(settings, args.send_notice)
     if args.healthcheck:
-        healthy, reason = check_runtime_health(settings.work_dir / HEALTH_FILENAME)
+        healthy, reason = check_runtime_health(settings.health_path)
         stream = sys.stdout if healthy else sys.stderr
         print(f"openmedia: {reason}", file=stream)
         return 0 if healthy else 1
@@ -722,22 +775,104 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"work_dir={settings.work_dir}, diagnostic_log="
             f"{f'on ({settings.diagnostic_log_dir})' if settings.diagnostic_log else 'off'})"
         )
+        print(f"openmedia: delivery={settings.delivery_mode.value} (max {settings.max_file_bytes} bytes)")
         return 0
     # This process is about to own the work directory, so every leftover workspace is stale
     # (FR-015 recovery cleanup) and is removed before polling reports readiness.
     sweep_work_directories(settings.work_dir, older_than=0)
+    server_exit: list[int] = []
+
     def poll() -> None:
-        application, _registry = build_application(settings)
-        application.run_polling(drop_pending_updates=True, close_loop=True)
+        if settings.delivery_mode is not DeliveryMode.LOCAL:
+            application, _registry = build_application(settings)
+            application.run_polling(drop_pending_updates=True, close_loop=True)
+            return
+        poll_local(settings, server_exit)
 
     try:
         run_with_diagnostics(settings, poll)
+    except (BotApiServerError, TokenRejected) as exc:
+        # BotApiServer has already logged its own fixed line (and held the 60 s floor).
+        if isinstance(exc, TokenRejected):
+            logging.getLogger("openmedia").critical("openmedia: telegram rejected the bot token")
+        return 1
     except Exception:
         # The interpreter's traceback printer bypasses the redacting console formatter, and
         # PTB's InvalidToken message embeds the token (T064 IC-b); log through it instead.
         logging.getLogger("openmedia").critical("openmedia: fatal error", exc_info=True)
         return 1
+    return 1 if server_exit else 0
+
+
+NOTICE_MAX_BYTES = 4096
+
+
+class NoticeTooLarge(Exception):
+    """The notice on stdin is longer than NOTICE_MAX_BYTES."""
+
+
+class EmptyNotice(Exception):
+    """The notice on stdin has no visible text."""
+
+
+def send_notice(settings: Settings, chat_id: int) -> int:
+    """Send stdin's text to ``chat_id`` through this mode's endpoint (011 contracts).
+
+    Local mode talks to the already-running server on 127.0.0.1 and never starts one or calls
+    ``logOut``. Nothing is printed on success; a failure prints one fixed line naming only the
+    error type, never the chat id, the token, the text or Telegram's error message.
+    """
+    try:
+        data = sys.stdin.buffer.read(NOTICE_MAX_BYTES + 1)
+        if len(data) > NOTICE_MAX_BYTES:
+            raise NoticeTooLarge
+        text = data.decode("utf-8")
+        if not text.strip():
+            raise EmptyNotice
+        asyncio.run(_post_notice(settings, chat_id, text))
+    except Exception as exc:  # noqa: BLE001 - only the type name may leave this function
+        print(f"openmedia: notice not sent ({type(exc).__name__})", file=sys.stderr)
+        return 1
     return 0
+
+
+async def _post_notice(settings: Settings, chat_id: int, text: str) -> None:
+    from telegram import Bot, LinkPreviewOptions
+
+    endpoint: dict[str, Any] = {}
+    if settings.delivery_mode is DeliveryMode.LOCAL:
+        base_url, base_file_url = local_base_urls()
+        endpoint = {"base_url": base_url, "base_file_url": base_file_url, "local_mode": True}
+    request = HTTPXRequest()
+    bot = Bot(settings.telegram_bot_token, request=request, **endpoint)
+    try:
+        await bot.send_message(chat_id=chat_id, text=text,
+            link_preview_options=LinkPreviewOptions(is_disabled=True))
+    finally:
+        await request.shutdown()
+
+
+def poll_local(settings: Settings, server_exit: list[int]) -> None:
+    """Local mode: server, hosted logOut, then the application on the server (contracts order)."""
+    assert settings.telegram_api is not None
+    settings.health_path.unlink(missing_ok=True)  # nothing from an earlier container is current
+    server = BotApiServer(settings.telegram_api, tmp_dir=(settings.hosted_work_dir or settings.work_dir).parent)
+    # Until PTB installs its own handlers, a SIGTERM must still reach the finally below.
+    previous = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))
+    try:
+        server.start()
+        hosted_log_out(settings.telegram_bot_token)
+        application, _registry = build_application(settings, reachability=Reachability(), server=server)
+        signal.signal(signal.SIGTERM, previous)
+        try:
+            application.run_polling(drop_pending_updates=True, close_loop=True)
+        finally:
+            code = application.bot_data.get(SERVER_EXIT_KEY)
+            if code is not None:
+                server_exit.append(int(code))
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        server.stop()
 
 
 if __name__ == "__main__":

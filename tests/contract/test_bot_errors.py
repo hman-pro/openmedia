@@ -387,3 +387,81 @@ def test_soundcloud_short_link_and_preview_texts_and_linkedin_unchanged() -> Non
             "That LinkedIn link does not lead to a supported post. Send a public LinkedIn post link.")
     assert failure_message("preview_only", stage="checking") == (
         "SoundCloud only offers a preview of this track without logging in. Send another public track link.")
+
+
+# --- Feature 011 T005: texts follow the effective cap ------------------------------------
+
+HOSTED_HELP_BULLET = "• Files over 50 MB can't be sent (Telegram's limit).\n"
+
+
+def test_hosted_texts_are_byte_identical_to_the_constants() -> None:
+    from openmedia.bot import DESCRIPTION_TEXT, HELP_TEXT, description_text, help_text
+    from openmedia.config import DeliveryMode
+
+    assert help_text(50_000_000, DeliveryMode.HOSTED) == HELP_TEXT
+    assert description_text(50_000_000, DeliveryMode.HOSTED) == DESCRIPTION_TEXT
+    assert HOSTED_HELP_BULLET in HELP_TEXT
+    assert "Files up to 50 MB. Tap Start" in DESCRIPTION_TEXT
+
+
+@pytest.mark.parametrize(("cap", "mode", "figure"), [
+    (536_870_912, "local", 512),
+    (100_000_000, "local", 95),  # 100,000,000 / 1,048,576 rounded down
+    (50_000_000, "hosted", 50),
+    (30_000_000, "hosted", 30),
+])
+def test_figure_follows_the_mode_and_cap(cap: int, mode: str, figure: int) -> None:
+    from openmedia.bot import description_text, help_text
+    from openmedia.config import DeliveryMode
+
+    delivery = DeliveryMode(mode)
+    assert f"Files over {figure} MB can't be sent" in help_text(cap, delivery)
+    assert f"Files up to {figure} MB." in description_text(cap, delivery)
+
+
+def test_local_help_bullet_has_no_telegram_limit_clause() -> None:
+    from openmedia.bot import HELP_TEXT, help_text
+    from openmedia.config import DeliveryMode
+
+    local = help_text(536_870_912, DeliveryMode.LOCAL)
+    assert "• Files over 512 MB can't be sent.\n" in local
+    assert "Telegram's limit" not in local
+    assert local == HELP_TEXT.replace(HOSTED_HELP_BULLET, "• Files over 512 MB can't be sent.\n")
+
+
+def test_local_description_fits_telegram_limit() -> None:
+    from openmedia.bot import description_text
+    from openmedia.config import DeliveryMode
+
+    assert len(description_text(536_870_912, DeliveryMode.LOCAL)) <= 512
+
+
+async def test_help_command_uses_the_handler_cap() -> None:
+    from unittest.mock import AsyncMock
+
+    import openmedia.bot as bot
+    from openmedia.config import DeliveryMode
+
+    reply = AsyncMock()
+    handlers = bot.BotHandlers(workflow=None, max_file_bytes=536_870_912, delivery_mode=DeliveryMode.LOCAL)
+    await handlers.help(private_update("/help", reply), None)
+    reply.assert_awaited_once_with(bot.help_text(536_870_912, DeliveryMode.LOCAL))
+
+
+async def test_profile_is_published_with_the_local_description() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from openmedia.bot import SHORT_DESCRIPTION_TEXT, description_text, publish_profile
+    from openmedia.config import DeliveryMode
+
+    bot = SimpleNamespace(
+        get_my_description=AsyncMock(return_value=SimpleNamespace(description="")),
+        get_my_short_description=AsyncMock(
+            return_value=SimpleNamespace(short_description=SHORT_DESCRIPTION_TEXT)),
+        set_my_description=AsyncMock(),
+        set_my_short_description=AsyncMock(),
+    )
+    await publish_profile(bot, 536_870_912, DeliveryMode.LOCAL)
+    bot.set_my_description.assert_awaited_once_with(description_text(536_870_912, DeliveryMode.LOCAL))
+    assert "512 MB" in description_text(536_870_912, DeliveryMode.LOCAL)

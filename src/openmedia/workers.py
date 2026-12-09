@@ -549,7 +549,7 @@ def _child_main() -> int:
                     response_limit=int(message.get("response_limit", 2 * 1024 * 1024)),
                     metadata_limit=int(message.get("metadata_limit", 8 * 1024 * 1024)),
                     thumbnail_limit=int(message.get("thumbnail_limit", 1024 * 1024)),
-                    output_limit=int(message.get("output_limit", 50_000_000)),
+                    output_limit=int(message["output_limit"]),
                 )
                 from openmedia.sources import recognize_source_url
                 bind_transport(recognize_source_url(request.source_url).platform, request, "metadata")

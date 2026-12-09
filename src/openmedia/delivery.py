@@ -91,6 +91,24 @@ def _failure(status: str, category: str, next_step: str) -> DeliveryResult:
     )
 
 
+def _link_for_send(source: Path, owned_directory: Path, filename: str) -> Path:
+    """Hard-link the validated download as ``<owned>/send/<filename>`` (011 R7).
+
+    The local Bot API server shows the last path component as the file's name, and no request
+    field overrides it, so the link carries the sanitized title. A hard link on the same volume
+    costs no copy and no bytes; the request directory's cleanup removes both names. Any
+    failure is an ``OSError`` and becomes ``local_file`` like any other local file problem.
+    """
+    if not filename or Path(filename).name != filename or filename in {".", ".."}:
+        raise OSError("unsafe delivery file name")
+    directory = owned_directory / "send"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    target = directory / filename
+    target.unlink(missing_ok=True)
+    os.link(source, target, follow_symlinks=False)
+    return target
+
+
 async def _send(
     bot: Any,
     *,
@@ -174,6 +192,7 @@ async def deliver_media(
     duration_seconds: float | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    local_mode: bool = False,
 ) -> DeliveryResult:
     """Send once, except for a definite RetryAfter rejection inside the same deadline."""
     try:
@@ -203,11 +222,20 @@ async def deliver_media(
         selected.extension,
     )
 
+    send_path: Path | None = None
+    if local_mode:
+        # The Bot API server reads this path itself; the bot never reads the file into memory.
+        try:
+            send_path = _link_for_send(downloaded.path, owned_directory, labels.filename)
+        except OSError:
+            return _failure("failed", "local_file", "Submit the link again.")
+
     while True:
         if monotonic() >= deadline:
             return _failure("failed", "timeout", "Retry with the link later.")
         try:
-            with downloaded.path.open("rb") as file:
+            with (contextlib.nullcontext(send_path) if send_path is not None
+                    else downloaded.path.open("rb")) as file:
                 message = await _send(
                     bot,
                     request=request,
