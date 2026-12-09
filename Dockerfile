@@ -35,7 +35,8 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     DENO_NO_UPDATE_CHECK=1 \
     DENO_NO_PROMPT=1 \
     DENO_DIR=/tmp/deno \
-    OPENMEDIA_WORK_DIR=/tmp/openmedia
+    OPENMEDIA_WORK_DIR=/tmp/openmedia \
+    OPENMEDIA_LOCAL_WORK_DIR=/var/lib/openmedia/work
 
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE THIRD_PARTY_NOTICES.md ./
@@ -53,9 +54,11 @@ RUN uv sync --locked --no-dev --no-editable --compile-bytecode \
     && groupadd --gid 10001 openmedia \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent openmedia \
     && chown -R 10001:10001 /app \
-    && mkdir -p /var/log/openmedia \
+    && mkdir -p /var/log/openmedia /var/lib/openmedia/work \
     && chown 10001:10001 /var/log/openmedia \
-    && chmod 0700 /var/log/openmedia
+    && chmod 0700 /var/log/openmedia \
+    && chown 10001:10001 /var/lib/openmedia/work \
+    && chmod 0700 /var/lib/openmedia/work
 
 ENV UV_OFFLINE=1
 

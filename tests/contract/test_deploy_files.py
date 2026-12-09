@@ -1,0 +1,46 @@
+"""Feature 011: the installed Compose file, its env example and the Dockerfile for local mode."""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = (ROOT / 'deploy/compose.yaml').read_text()
+ENV_EXAMPLE = (ROOT / 'deploy/deploy.env.example').read_text()
+DOCKERFILE = (ROOT / 'Dockerfile').read_text()
+
+
+def test_work_volume_is_named_and_mounted():
+    assert '      - openmedia-work:/var/lib/openmedia/work\n' in COMPOSE
+    assert re.search(r'^volumes:\n  openmedia-work:\n?$', COMPOSE, re.M)
+
+
+def test_credential_directory_is_a_read_only_bind_with_a_default_host_path():
+    assert '      - ${OPENMEDIA_TELEGRAM_API_HOST_DIR:-/opt/openmedia/telegram-api}:/run/openmedia/telegram-api:ro\n' in COMPOSE
+
+
+def test_credential_is_never_a_compose_secret():
+    top = COMPOSE.split('\nsecrets:\n', 1)[1]
+    assert re.findall(r'^  (\w+):$', top, re.M) == ['telegram_bot_token']
+    service_secrets = COMPOSE.split('    secrets:\n', 1)[1].split('    volumes:', 1)[0]
+    assert service_secrets.split() == ['-', 'telegram_bot_token']
+    code = '\n'.join(line for line in COMPOSE.splitlines() if not line.lstrip().startswith('#'))
+    assert 'api_id' not in code and 'api_hash' not in code
+
+
+def test_shared_variables_keep_hosted_defaults_and_no_local_default_leaks():
+    assert 'OPENMEDIA_MAX_FILE_BYTES: ${OPENMEDIA_MAX_FILE_BYTES:-50000000}' in COMPOSE
+    assert 'OPENMEDIA_WORKSPACE_BYTES: ${OPENMEDIA_WORKSPACE_BYTES:-134217728}' in COMPOSE
+    assert 'OPENMEDIA_WORK_DIR: /tmp/openmedia' in COMPOSE
+    assert 'OPENMEDIA_LOCAL' not in COMPOSE.replace('OPENMEDIA_TELEGRAM_API_HOST_DIR', '')
+
+
+def test_env_example_documents_local_limits_commented_out():
+    for name in ('OPENMEDIA_LOCAL_MAX_FILE_BYTES', 'OPENMEDIA_LOCAL_WORKSPACE_BYTES'):
+        assert re.search(rf'^# {name}=\d+$', ENV_EXAMPLE, re.M)
+        assert not re.search(rf'^{name}=', ENV_EXAMPLE, re.M)
+
+
+def test_dockerfile_prepares_the_local_work_directory_for_uid_10001():
+    assert 'mkdir -p /var/log/openmedia /var/lib/openmedia/work' in DOCKERFILE
+    assert 'chown 10001:10001 /var/lib/openmedia/work' in DOCKERFILE
+    assert 'chmod 0700 /var/lib/openmedia/work' in DOCKERFILE
+    assert 'OPENMEDIA_LOCAL_WORK_DIR=/var/lib/openmedia/work' in DOCKERFILE
