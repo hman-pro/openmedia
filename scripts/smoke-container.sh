@@ -41,9 +41,10 @@ check() {
     docker start --attach "$name" > "$fixtures/output" 2>&1
     local attach_status=$?
     set -e
-    # Docker attach status is not authoritative; inspect the actual process exit.
+    # Docker attach status is not authoritative, and inspect can read the state before the
+    # exit is recorded; `docker wait` blocks until the container stops and returns its code.
     local actual
-    actual=$(docker inspect --format '{{.State.ExitCode}}' "$name")
+    actual=$(docker wait "$name")
     docker rm -f "$name" >/dev/null
     if [[ $actual != "$expected" ]]; then cat "$fixtures/output" >&2; echo "expected $expected, got $actual (attach $attach_status)" >&2; exit 1; fi
     if [[ -n $category ]]; then grep -F "$category" "$fixtures/output" >/dev/null; fi
