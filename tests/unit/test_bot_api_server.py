@@ -370,3 +370,41 @@ async def test_reachability_loop_checks_every_thirty_seconds() -> None:
         await reach.run()
     assert sleeps == [30.0, 30.0]
     assert reach.fresh()
+
+
+def test_require_running_after_an_early_exit_logs_the_line_and_holds_the_floor(fake_server: Path, caplog) -> None:
+    server, clock = make_server(fake_server)
+    server.start()
+    (fake_server / "openmedia-bot-api" / "exit_now").write_text("")
+    for _ in range(500):
+        if server.exit_code() is not None:
+            break
+        import time
+        time.sleep(0.01)
+    clock.now += 10
+    with caplog.at_level(logging.INFO, logger="openmedia"), pytest.raises(BotApiServerError):
+        server.require_running()
+    assert caplog.text.count("openmedia: bot api server exited (code 7)") == 1
+    assert clock.now - server.started_at >= 60.0
+
+
+def test_require_running_is_silent_while_the_child_lives(fake_server: Path, caplog) -> None:
+    server, _clock = make_server(fake_server)
+    server.start()
+    try:
+        server.require_running()
+    finally:
+        server.stop()
+    assert "bot api server" not in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 404])
+def test_log_out_401_and_404_are_fatal_without_retry(status: int) -> None:
+    class NoRetry(list):
+        def append(self, item):
+            raise AssertionError("retried")
+
+    sleeps = NoRetry()
+    with pytest.raises(TokenRejected):
+        log_out([(status, {"ok": False, "description": "Unauthorized" if status == 401 else "Not Found"})], sleeps)
+    assert sleeps == []

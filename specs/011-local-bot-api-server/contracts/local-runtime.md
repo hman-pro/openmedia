@@ -10,7 +10,7 @@ respect below.
 | `OPENMEDIA_TELEGRAM_API_DIR` | both | `/run/openmedia/telegram-api` | absolute path |
 | `OPENMEDIA_LOCAL_MAX_FILE_BYTES` | local | 536870912 | positive, ≤ 536870912 |
 | `OPENMEDIA_LOCAL_WORKSPACE_BYTES` | local | 2 × cap × `OPENMEDIA_MAX_WORKERS` | ≥ 2 × cap |
-| `OPENMEDIA_LOCAL_WORK_DIR` | local | `/var/lib/openmedia/work` | absolute; outside `OPENMEDIA_WORK_DIR`; not equal to or inside `OPENMEDIA_DIAGNOSTIC_LOG_DIR` |
+| `OPENMEDIA_LOCAL_WORK_DIR` | local | `/var/lib/openmedia/work` | absolute; creatable and writable (else `OPENMEDIA_LOCAL_WORK_DIR is not writable`, exit 2); outside `OPENMEDIA_WORK_DIR`; not equal to or inside `OPENMEDIA_DIAGNOSTIC_LOG_DIR` |
 
 Credential files inside `OPENMEDIA_TELEGRAM_API_DIR`: `api_id`, `api_hash` (data-model).
 Errors (exit 2, stderr, never a value):
@@ -36,12 +36,16 @@ the server and never calls Telegram.
   `base_file_url=http://127.0.0.1:8081/file/bot`, `local_mode=True` → poll.
 - Exit: console line `openmedia: bot api server exited (code N)` (no other server text), wait
   until ≥ 60 s since the child started, exit status 1.
-- Shutdown: after PTB stops, SIGTERM, 5 s, SIGKILL.
+- Shutdown: after PTB stops, SIGTERM, 1 s, SIGKILL (at most 2 s in all; PTB's 19 s plus this stays
+  inside Compose's 30 s stop grace).
+- If the child is already gone when `logOut` returns (it died during a long retry), the same fixed
+  exit line is logged, the 60 s floor is held and the exit status is 1, before any application
+  is built.
 
 ## Hosted logOut (local mode, once per start)
 
 `POST https://api.telegram.org/bot<token>/logOut`. Success: `ok:true`, or HTTP 400 with
-description `Logged out`. HTTP 401 → fatal (`openmedia: telegram rejected the bot token`, exit 1).
+description `Logged out`. HTTP 401 or 404 (the hosted answer to a malformed token) → fatal (`openmedia: telegram rejected the bot token`, exit 1).
 Network error, 429, 5xx → retry 5, 10, 20, 40, 60, 60… s, health not ready meanwhile. No other
 hosted call is made by a local-mode process.
 
@@ -49,7 +53,9 @@ hosted call is made by a local-mode process.
 
 Unchanged file and `--healthcheck`. Local mode: a successful `getUpdates` refreshes
 `last_successful_poll` only if the token-less reachability check (`HEAD https://api.telegram.org/`,
-no redirects, 10 s timeout, every 30 s, any HTTP status = reachable) succeeded within 90 s.
+no redirects, 10 s timeout, every 30 s, any HTTP status = reachable) succeeded within 90 s; the
+recorded time is the earlier of now and that check's success, so staleness counts from the last
+reachability success.
 
 ## Delivery (local mode)
 
@@ -77,5 +83,7 @@ LinkedIn's reason text: `File exceeds the <cap>-byte delivery limit`.
 Reads ≤ 4096 bytes of UTF-8 text from stdin, sends one `sendMessage` (no preview) to `chat_id`
 through the mode's endpoint, prints nothing on success, exit 0; exit 1 with
 `openmedia: notice not sent (<error type>)` on failure; exit 2 on configuration error. In local
-mode it talks to the already-running child on 127.0.0.1:8081 and never starts a server or calls
+mode it first requires a healthy health file (written only once polling has started, hence after
+the hosted `logOut`); otherwise it exits 1 with `openmedia: notice not sent (BotNotReady)` and
+contacts nothing. It then talks to the already-running child on 127.0.0.1:8081 and never starts a server or calls
 `logOut`. Never prints the chat id, token or text.

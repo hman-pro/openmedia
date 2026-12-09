@@ -51,6 +51,7 @@ def fake_api(monkeypatch: pytest.MonkeyPatch):
 class FreshReachability:
     def __init__(self, fresh: bool) -> None:
         self._fresh = fresh
+        self.last_reachable = 0.0
 
     def fresh(self) -> bool:
         return self._fresh
@@ -107,6 +108,9 @@ class FakeServer:
         self.events.append("server.start")
         if self.fail:
             raise BotApiServerError("did not become ready")
+
+    def require_running(self) -> None:
+        pass
 
     def stop(self) -> None:
         self.events.append("server.stop")
@@ -262,3 +266,170 @@ def test_healthcheck_reads_the_health_path_in_local_mode(tmp_path: Path, monkeyp
     health.record_successful_poll()
     monkeypatch.setattr(runtime.Settings, "from_env", lambda: settings)
     assert runtime.main(["--healthcheck"]) == 0
+
+
+# ---- review fixes (I2, I3, M1-M5) -----------------------------------------------------------
+
+
+class StubServer(FakeServer):
+    """FakeServer plus the pre-application liveness check poll_local makes."""
+
+    def __init__(self, events: list[str], *, dead: bool = False, exit_value: int | None = None) -> None:
+        super().__init__(events)
+        self.dead = dead
+        self.exit_value = exit_value
+
+    def require_running(self) -> None:
+        self.events.append("require_running")
+        if self.dead:
+            raise BotApiServerError("bot api server exited before polling")
+
+    async def watch(self, **kwargs: Any) -> int | None:
+        if self.exit_value is not None:
+            return self.exit_value
+        return await super().watch(**kwargs)
+
+
+async def test_production_delivery_passes_local_mode_to_deliver_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    async def fake_deliver(bot, **kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(status=SimpleNamespace(value="failed"), actual_bytes=0, error_category=None)
+
+    monkeypatch.setattr(runtime, "deliver_media", fake_deliver)
+    for settings, expected in ((local_settings(tmp_path), True), (hosted_settings(tmp_path), False)):
+        application, _registry = runtime.build_application(settings)
+        callbacks = application.bot_data["openmedia_callbacks"]
+        request = SimpleNamespace(work_directory=tmp_path, processing_deadline=1e12, metadata=None)
+        monkeypatch.setattr(callbacks, "observe", lambda *a, **k: None)
+        monkeypatch.setattr(callbacks, "terminal", lambda *a, **k: None)
+        await callbacks.deliver(request, SimpleNamespace())
+        assert seen["local_mode"] is expected
+
+
+async def test_server_exit_raises_sigterm_and_records_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    settings = local_settings(tmp_path)
+    settings.hosted_work_dir.mkdir(parents=True)
+    raised: list[int] = []
+    monkeypatch.setattr(runtime.signal, "raise_signal", raised.append)
+    application, _registry = runtime.build_application(
+        settings, reachability=Reachability(), server=StubServer([], exit_value=3))
+    monkeypatch.setattr(runtime, "_publish_profile", lambda *a, **k: asyncio.sleep(0))
+    monkeypatch.setattr(Reachability, "check_once", lambda self: asyncio.sleep(0))
+    monkeypatch.setattr(Reachability, "run", lambda self: asyncio.Event().wait())
+    await application.post_init(application)
+    await application.bot_data["openmedia_server_watch"]
+    assert raised == [signal.SIGTERM]
+    assert application.bot_data[runtime.SERVER_EXIT_KEY] == 3
+    await application.post_shutdown(application)
+
+
+async def test_register_handlers_gets_the_effective_cap_and_mode(tmp_path: Path) -> None:
+    replies: list[str] = []
+
+    class Message:
+        async def reply_text(self, text: str) -> None:
+            replies.append(text)
+
+    update = SimpleNamespace(effective_message=Message())
+    for settings, figure in ((local_settings(tmp_path), "512 MB"), (hosted_settings(tmp_path), "50 MB")):
+        application, _registry = runtime.build_application(settings)
+        handler = next(h for group in application.handlers.values() for h in group
+                       if getattr(h, "commands", None) == frozenset({"help"}))
+        await handler.callback(update, None)
+        assert figure in replies[-1]
+
+
+async def test_profile_publication_gets_the_effective_cap_and_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    seen: list[tuple[Any, ...]] = []
+
+    async def record(bot, cap, mode):
+        seen.append((cap, mode))
+
+    monkeypatch.setattr(runtime, "publish_profile", record)
+    settings = local_settings(tmp_path)
+    settings.hosted_work_dir.mkdir(parents=True)
+    application, _registry = runtime.build_application(settings)
+    await application.post_init(application)
+    await application.bot_data["openmedia_profile"]
+    assert seen == [(settings.max_file_bytes, DeliveryMode.LOCAL)]
+    assert settings.max_file_bytes == 536_870_912
+    await application.post_shutdown(application)
+
+
+def test_poll_local_removes_a_stale_health_file_before_anything_else(tmp_path: Path, monkeypatch) -> None:
+    settings = local_settings(tmp_path)
+    settings.health_path.parent.mkdir(parents=True)
+    settings.health_path.write_text('{"ready":true}')
+    monkeypatch.setattr(runtime, "BotApiServer", lambda *a, **k: FakeServer([], fail=True))
+    with pytest.raises(BotApiServerError):
+        runtime.poll_local(settings, [])
+    assert not settings.health_path.exists()
+
+
+def test_server_dead_before_the_application_is_built_fails_the_start(tmp_path: Path, monkeypatch) -> None:
+    events: list[str] = []
+    stub_runtime(monkeypatch, local_settings(tmp_path))
+    monkeypatch.setattr(runtime, "BotApiServer", lambda *a, **k: StubServer(events, dead=True))
+    monkeypatch.setattr(runtime, "hosted_log_out", lambda *a, **k: events.append("logOut"))
+    monkeypatch.setattr(runtime, "build_application", lambda *a, **k: pytest.fail("must not build"))
+    assert runtime.main([]) == 1
+    assert events == ["server.start", "logOut", "require_running", "server.stop"]
+
+
+def test_unwritable_local_work_dir_is_a_configuration_error(tmp_path: Path, monkeypatch, capsys) -> None:
+    blocker = tmp_path / "blocker"
+    blocker.write_text("")
+    settings = local_settings(tmp_path, OPENMEDIA_LOCAL_WORK_DIR=str(blocker / "work"))
+    with pytest.raises(runtime.ConfigError, match="OPENMEDIA_LOCAL_WORK_DIR is not writable"):
+        runtime.validate_local_runtime(settings)
+    monkeypatch.setattr(runtime.Settings, "from_env", lambda: settings)
+    assert runtime.main(["--check-config"]) == 2
+    assert "OPENMEDIA_LOCAL_WORK_DIR is not writable" in capsys.readouterr().err
+
+
+class ClockedReachability:
+    def __init__(self, last: float) -> None:
+        self.last_reachable = last
+
+    def fresh(self) -> bool:
+        return True  # inside the 90 s window
+
+
+async def test_local_health_goes_stale_ninety_seconds_after_the_last_reachability_success(
+    tmp_path: Path, fake_api: FakeLocalBotApi,
+) -> None:
+    settings = local_settings(tmp_path)
+    settings.hosted_work_dir.mkdir(parents=True)
+    now = [1000.0]
+    reach = ClockedReachability(1000.0)
+    application, _registry = runtime.build_application(settings, reachability=reach)
+    health = application.bot_data["openmedia_health"]
+    health.wall_time = lambda: now[0]
+    await application.bot.initialize()
+    try:
+        await application.bot.get_updates(timeout=0)
+        now[0] = 1060.0  # polls go on while Telegram is unreachable, still inside the window
+        await application.bot.get_updates(timeout=0)
+        now[0] = 1089.0
+        health.write()
+        assert runtime.check_runtime_health(settings.health_path, wall_time=lambda: now[0])[0] is True
+        now[0] = 1090.0
+        health.write()
+        assert runtime.check_runtime_health(settings.health_path, wall_time=lambda: now[0]) == (
+            False, "last successful poll is stale")
+    finally:
+        await application.bot.shutdown()
+
+
+def test_shutdown_budget_fits_the_compose_grace() -> None:
+    from openmedia.bot_api_server import TERMINATE_GRACE_SECONDS
+    assert TERMINATE_GRACE_SECONDS == 1.0
+    ptb = runtime.SHUTDOWN_WORK_SECONDS + runtime.SHUTDOWN_KILL_SECONDS + runtime.SHUTDOWN_STOP_SECONDS
+    # server.stop(): SIGTERM wait, then SIGKILL wait, one grace each.
+    assert ptb + 2 * TERMINATE_GRACE_SECONDS < 30

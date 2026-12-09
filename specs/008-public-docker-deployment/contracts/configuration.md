@@ -94,8 +94,8 @@ rotation at 10 MiB × 3. Work directory remains `/tmp/openmedia`.
 
 **Amendment (2026-12-09, feature 011)**: the "no source credential mounts or persistent media
 volume" sentence above is relaxed for local Bot API mode. The service adds a read-only mount of
-the operator's credential directory (host `OPENMEDIA_TELEGRAM_API_HOST_DIR`, default
-`/opt/openmedia/telegram-api`) at `OPENMEDIA_TELEGRAM_API_DIR` (`/run/openmedia/telegram-api`),
+the operator's credential directory (host `./telegram-api` beside the compose file,
+i.e. `/opt/openmedia/telegram-api`, the directory the updater checks) at `OPENMEDIA_TELEGRAM_API_DIR` (`/run/openmedia/telegram-api`),
 holding `api_id` and `api_hash`; either file present turns local mode on. It also adds a named
 workspace volume `openmedia-work` at `/var/lib/openmedia/work` (`OPENMEDIA_LOCAL_WORK_DIR`),
 which holds no state beyond one container's life and is swept at start. The new variables:

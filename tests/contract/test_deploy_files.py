@@ -13,8 +13,28 @@ def test_work_volume_is_named_and_mounted():
     assert re.search(r'^volumes:\n  openmedia-work:\n?$', COMPOSE, re.M)
 
 
-def test_credential_directory_is_a_read_only_bind_with_a_default_host_path():
-    assert '      - ${OPENMEDIA_TELEGRAM_API_HOST_DIR:-/opt/openmedia/telegram-api}:/run/openmedia/telegram-api:ro\n' in COMPOSE
+def test_credential_directory_is_a_read_only_bind_next_to_the_compose_file():
+    # Relative to the compose file's directory, which is the updater's deploy_dir, so the bot and
+    # the updater can never look at different credential directories.
+    assert '      - ./telegram-api:/run/openmedia/telegram-api:ro\n' in COMPOSE
+    assert 'OPENMEDIA_TELEGRAM_API_HOST_DIR' not in COMPOSE
+
+
+def test_compose_bind_source_is_the_directory_the_updater_checks(tmp_path):
+    import sys
+    sys.path.insert(0, str(ROOT / 'deploy/updater'))
+    from openmedia_updater.compose import Deployment
+    sources = [line.split(':')[0].strip()[2:] for line in COMPOSE.splitlines()
+               if line.strip().endswith(':/run/openmedia/telegram-api:ro')]
+    assert sources == ['./telegram-api']
+    (tmp_path / 'telegram-api').mkdir()
+    (tmp_path / 'telegram-api' / 'api_id').write_text('1')
+    (tmp_path / 'compose.yaml').write_text('name: openmedia\n')
+    (tmp_path / 'deploy.env').write_text('OPENMEDIA_IMAGE=x\n')
+    deployment = Deployment(tmp_path)
+    assert deployment.local_mode() is True
+    (tmp_path / 'telegram-api' / 'api_id').unlink()
+    assert deployment.local_mode() is False
 
 
 def test_credential_is_never_a_compose_secret():

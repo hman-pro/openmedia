@@ -71,7 +71,7 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
 
 - [X] T010 `Dockerfile`: `/var/lib/openmedia/work` owned by 10001; `OPENMEDIA_LOCAL_WORK_DIR`
   default; (server stage in T013). `deploy/compose.yaml`: named volume `openmedia-work` at
-  `/var/lib/openmedia/work`, bind `${OPENMEDIA_TELEGRAM_API_HOST_DIR:-/opt/openmedia/telegram-api}`
+  `/var/lib/openmedia/work`, bind `./telegram-api` (beside the compose file)
   → `/run/openmedia/telegram-api:ro`; `deploy/deploy.env.example` documents the local variables.
   Test (`tests/contract/test_deploy_files.py` or existing): compose renders with the directory
   empty; no Compose `secrets:` entry for the credential; shared variables keep hosted defaults.

@@ -48,6 +48,11 @@ if [[ "$(uname -s)" == Darwin ]] && command -v telegram-bot-api >/dev/null \
   (umask 077; printf '%s' "$api_id" >"$api_dir/api_id"; printf '%s' "$api_hash" >"$api_dir/api_hash")
   unset api_id api_hash
   export OPENMEDIA_TELEGRAM_API_DIR="$api_dir"
+  # The default /var/lib/openmedia/work is not writable on a development machine: use a private
+  # (mktemp makes it 0700) per-run directory, removed by the same trap.
+  local_work_dir=$(mktemp -d "${TMPDIR:-/tmp}/openmedia-local.XXXXXX")
+  trap 'rm -rf -- "$api_dir" "$local_work_dir"' EXIT
+  export OPENMEDIA_LOCAL_WORK_DIR="$local_work_dir"
 fi
 
 # macOS /tmp is a symlink, and the bot refuses a symlinked workspace. Exported values win over

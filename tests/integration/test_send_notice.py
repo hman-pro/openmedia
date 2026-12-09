@@ -55,6 +55,7 @@ def test_local_mode_posts_to_the_loopback_server_and_prints_nothing(
         feed(monkeypatch, settings_for(tmp_path, local=True), TEXT.encode())
         monkeypatch.setattr(runtime, "BotApiServer", lambda *a, **k: pytest.fail("must not start a server"))
         monkeypatch.setattr(runtime, "hosted_log_out", lambda *a, **k: pytest.fail("must not log out"))
+        monkeypatch.setattr(runtime, "check_runtime_health", lambda *a, **k: (True, "healthy"))
         assert runtime.main(["--send-notice", str(CHAT_ID)]) == 0
         assert api.methods() == ["sendMessage"]  # no getMe, no logOut
         [(path, body)] = api.calls("sendMessage")
@@ -142,3 +143,44 @@ def test_chat_id_must_be_an_integer(capsys) -> None:
     with pytest.raises(SystemExit) as caught:
         runtime.main(["--send-notice", "not-a-number"])
     assert caught.value.code == 2
+
+
+def run_local_notice(monkeypatch, tmp_path, capsys, healthy: bool, transport=None):
+    settings = settings_for(tmp_path, local=True)
+    feed(monkeypatch, settings, TEXT.encode())
+    monkeypatch.setattr(runtime, "check_runtime_health",
+        lambda path, **k: (healthy, "healthy" if healthy else "polling is not ready"))
+    return runtime.main(["--send-notice", str(CHAT_ID)])
+
+
+def test_local_notice_is_refused_until_the_bot_is_polling(tmp_path, monkeypatch, capsys) -> None:
+    async def post(*a, **k):
+        raise AssertionError("must not contact the server before the hosted logOut has happened")
+
+    monkeypatch.setattr(runtime, "_post_notice", post)
+    assert run_local_notice(monkeypatch, tmp_path, capsys, healthy=False) == 1
+    assert capsys.readouterr().err.strip() == "openmedia: notice not sent (BotNotReady)"
+
+
+def test_local_notice_is_sent_once_health_is_good(tmp_path, monkeypatch, capsys) -> None:
+    sent: list[int] = []
+
+    async def post(settings, chat_id, text):
+        sent.append(chat_id)
+
+    monkeypatch.setattr(runtime, "_post_notice", post)
+    assert run_local_notice(monkeypatch, tmp_path, capsys, healthy=True) == 0
+    assert sent == [CHAT_ID]
+
+
+def test_hosted_notice_does_not_consult_health(tmp_path, monkeypatch, capsys) -> None:
+    sent: list[int] = []
+
+    async def post(settings, chat_id, text):
+        sent.append(chat_id)
+
+    monkeypatch.setattr(runtime, "_post_notice", post)
+    monkeypatch.setattr(runtime, "check_runtime_health", lambda *a, **k: pytest.fail("hosted ignores health"))
+    feed(monkeypatch, settings_for(tmp_path, local=False), TEXT.encode())
+    assert runtime.main(["--send-notice", str(CHAT_ID)]) == 0
+    assert sent == [CHAT_ID]

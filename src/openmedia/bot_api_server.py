@@ -36,7 +36,7 @@ PORT = 8081
 EXECUTABLE = "telegram-bot-api"
 READY_SECONDS = 30.0
 RESTART_FLOOR_SECONDS = 60.0
-TERMINATE_GRACE_SECONDS = 5.0
+TERMINATE_GRACE_SECONDS = 1.0
 READY_POLL_SECONDS = 0.2
 HOSTED_URL = "https://api.telegram.org"
 REACHABILITY_INTERVAL_SECONDS = 30.0
@@ -52,7 +52,7 @@ class BotApiServerError(RuntimeError):
 
 
 class TokenRejected(RuntimeError):
-    """The hosted service answered 401 to logOut: the bot token is wrong."""
+    """The hosted service answered 401 or 404 to logOut: the bot token is wrong."""
 
 
 def local_base_urls() -> tuple[str, str]:
@@ -163,6 +163,15 @@ class BotApiServer:
         if remaining > 0:
             self._sleep(remaining)
 
+    def require_running(self) -> None:
+        """Fail like a start-up exit if the child died while we were busy (e.g. in ``logOut``)."""
+        code = self.exit_code()
+        if code is None:
+            return
+        _log.error("openmedia: bot api server exited (code %d)", code)
+        self._hold_floor()
+        raise BotApiServerError("bot api server exited before polling")
+
     def running(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
@@ -194,7 +203,7 @@ class BotApiServer:
         return code
 
     def stop(self) -> None:
-        """SIGTERM, then SIGKILL after the grace period."""
+        """SIGTERM, then SIGKILL after the grace period (at most two graces, 2 s)."""
         self._stopping = True
         self._terminate()
 
@@ -223,7 +232,7 @@ def hosted_log_out(
 ) -> None:
     """Log the bot out of the hosted service once; retry anything but success or a bad token.
 
-    Success is ``ok: true`` or HTTP 400 "Logged out". HTTP 401 raises ``TokenRejected``. Network
+    Success is ``ok: true`` or HTTP 400 "Logged out". HTTP 401 and 404 (a malformed token) raise ``TokenRejected``. Network
     errors, 429, 5xx and anything unexpected wait 5, 10, 20, 40, 60, 60... seconds and retry.
     Neither the token nor any transport error text is logged or raised.
     """
@@ -250,7 +259,8 @@ def _log_out_once(client: httpx.Client, url: str) -> str:
         response = client.post(url)
     except Exception:  # noqa: BLE001 - the error text can embed the token-bearing URL
         return "retry"
-    if response.status_code == 401:
+    # 404 is how the hosted service answers a malformed token; retrying it can never succeed.
+    if response.status_code in (401, 404):
         return "rejected"
     try:
         body: Any = response.json()

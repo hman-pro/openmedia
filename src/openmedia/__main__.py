@@ -52,7 +52,8 @@ T = TypeVar("T")
 SERVER_EXIT_KEY = "openmedia_server_exit"
 HEALTH_MAX_AGE_SECONDS = 90.0
 HEARTBEAT_INTERVAL_SECONDS = 15.0
-# Shutdown budget: 12s owned work + 2s after the SIGKILL backstop + 5s PTB stop = 19s < 20s.
+# Shutdown budget: 12s owned work + 2s after the SIGKILL backstop + 5s PTB stop = 19s, then
+# BotApiServer.stop() adds at most 2 x 1s (SIGTERM, then SIGKILL) = 21s < Compose's 30s grace.
 SHUTDOWN_WORK_SECONDS = 12.0
 SHUTDOWN_KILL_SECONDS = 2.0
 SHUTDOWN_STOP_SECONDS = 5.0
@@ -98,8 +99,9 @@ class RuntimeHealth:
         self.last_poll: float | None = None
         self.ready = False
 
-    def record_successful_poll(self) -> None:
-        self.last_poll = self.wall_time()
+    def record_successful_poll(self, at: float | None = None) -> None:
+        now = self.wall_time()
+        self.last_poll = now if at is None else min(now, at)
         self.ready = True
         self.write()
 
@@ -208,8 +210,11 @@ class HealthTrackingBot(ExtBot[None]):
 
     async def get_updates(self, *args: Any, **kwargs: Any) -> Any:
         updates = await super().get_updates(*args, **kwargs)
-        if self._reachability is None or self._reachability.fresh():
+        if self._reachability is None:
             self._runtime_health.record_successful_poll()
+        elif self._reachability.fresh():
+            # Staleness counts from the last reachability success, not from this poll.
+            self._runtime_health.record_successful_poll(self._reachability.last_reachable)
         return updates
 
 
@@ -587,7 +592,10 @@ def run_with_diagnostics(settings: Settings, run: Callable[[], None]) -> None:
 
 def validate_local_runtime(settings: Settings) -> None:
     variable = "OPENMEDIA_LOCAL_WORK_DIR" if settings.delivery_mode is DeliveryMode.LOCAL else "OPENMEDIA_WORK_DIR"
-    settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        settings.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ConfigError(f"{variable} is not writable") from exc
     if settings.work_dir.is_symlink() or not settings.work_dir.is_dir():
         raise ConfigError(f"{variable} must be an owned writable directory")
     probe = settings.work_dir / ".config-probe"
@@ -807,6 +815,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 NOTICE_MAX_BYTES = 4096
 
 
+class BotNotReady(Exception):
+    """Local mode: the bot is not polling yet, so the local server must not be used."""
+
+
 class NoticeTooLarge(Exception):
     """The notice on stdin is longer than NOTICE_MAX_BYTES."""
 
@@ -823,6 +835,10 @@ def send_notice(settings: Settings, chat_id: int) -> int:
     error type, never the chat id, the token, the text or Telegram's error message.
     """
     try:
+        if settings.delivery_mode is DeliveryMode.LOCAL and not check_runtime_health(settings.health_path)[0]:
+            # Health is written only once polling has started, i.e. after the hosted logOut.
+            # Before that, a request would make the local server log the bot in first.
+            raise BotNotReady
         data = sys.stdin.buffer.read(NOTICE_MAX_BYTES + 1)
         if len(data) > NOTICE_MAX_BYTES:
             raise NoticeTooLarge
@@ -862,6 +878,7 @@ def poll_local(settings: Settings, server_exit: list[int]) -> None:
     try:
         server.start()
         hosted_log_out(settings.telegram_bot_token)
+        server.require_running()  # the child may have died during a long logOut retry
         application, _registry = build_application(settings, reachability=Reachability(), server=server)
         signal.signal(signal.SIGTERM, previous)
         try:

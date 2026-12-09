@@ -29,8 +29,8 @@ services:
       - openmedia-work:/var/lib/openmedia/work
       # Operator-created api_id/api_hash files turn local mode on. Short syntax on purpose:
       # an install that never made the directory still starts (hosted), with Docker creating
-      # an empty one.
-      - ${OPENMEDIA_TELEGRAM_API_HOST_DIR:-/opt/openmedia/telegram-api}:/run/openmedia/telegram-api:ro
+      # an empty one. Relative to this file, which is the directory the updater checks.
+      - ./telegram-api:/run/openmedia/telegram-api:ro
     read_only: true
     cpus: 2
     mem_limit: 2g
