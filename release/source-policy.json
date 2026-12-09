@@ -72804,10 +72804,10 @@
     {
       "binary_checksums": {
         "linux/amd64": {
-          "/usr/local/bin/telegram-bot-api": "0000000000000000000000000000000000000000000000000000000000000000"
+          "/usr/local/bin/telegram-bot-api": "9a613e66eeb5e45d374011988f48bc595a1cf40270744f60a48e99339d45a220"
         },
         "linux/arm64": {
-          "/usr/local/bin/telegram-bot-api": "1111111111111111111111111111111111111111111111111111111111111111"
+          "/usr/local/bin/telegram-bot-api": "965931d0edebbac279c068c9b7e296121702a4af6fd53f79aea9a52ad09ba8a5"
         }
       },
       "build_materials": [
@@ -72847,7 +72847,7 @@
         "copyright",
         "authors"
       ],
-      "provenance": "Built from the pinned sources by .github/workflows/telegram-bot-api.yml (workflow run RUN_ID_PLACEHOLDER); the published image ghcr.io/hman-pro/openmedia-telegram-bot-api:10.5-5df614c is attested (build provenance via actions/attest) and pinned by digest in the Dockerfile. td/td/generate/tl-parser (GPLv2+ / LGPL-2.1+) is a build-time tool that ships in the td source tarball but is not linked into the binary.",
+      "provenance": "Built from the pinned sources by .github/workflows/telegram-bot-api.yml (workflow run 48340099032 (index sha256:0bd73df76616207ac18bd8c7c29b1d846abfb40fffbb487fa6b32a82b53d76f7)); the published image ghcr.io/hman-pro/openmedia-telegram-bot-api:10.5-5df614c is attested (build provenance via actions/attest) and pinned by digest in the Dockerfile. td/td/generate/tl-parser (GPLv2+ / LGPL-2.1+) is a build-time tool that ships in the td source tarball but is not linked into the binary.",
       "source_files": [
         {
           "role": "tool-source-at-5df614c91dab8662cfbb24a501ec89949fdcfebb",

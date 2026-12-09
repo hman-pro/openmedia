@@ -41,10 +41,10 @@ credential; updater steps need a Lima VM or the production host.
 | U1 `openmedia-updater status` shows `telegram: local` | quickstart updater 1 | OPEN |
 | U2 newer release is installed and one message arrives through `--send-notice` | quickstart updater 2 | OPEN |
 | U3 host capture: no `api.telegram.org` request carries the token (SC-004) | quickstart updater 3 | OPEN |
-| Image: `docker build`, `scripts/smoke-container.sh` (`Bot API 10.5`, volume, tmpfs, read-only) | quickstart image | OPEN (T017) |
+| Image: `docker build`, `scripts/smoke-container.sh` (`Bot API 10.5`, volume, tmpfs, read-only) | quickstart image | PASS arm64 on the maintainer's Mac 2026-12-09 (image sha256:823bd983…52ff); `--check-config` with credential files → `delivery=local (max 536870912 bytes)`. amd64: PR CI native job |
 
 ## CI and image build
 
-- Server build workflow (`telegram-bot-api.yml`) run and published index digest: pending.
+- Server build workflow run 48340099032 (2026-12-09): build amd64 + arm64 and publish succeeded; index `ghcr.io/hman-pro/openmedia-telegram-bot-api:10.5-5df614c@sha256:0bd73df76616207ac18bd8c7c29b1d846abfb40fffbb487fa6b32a82b53d76f7`, attested. Binary sha256 amd64 `9a613e66…a220`, arm64 `965931d0…a8a5` (arm64 re-checked from the pulled image). Earlier runs 48332991204 (version check judged by exit code) and 48336092885 (push-by-digest unsupported on the docker driver) failed and were fixed. The published binary prints its version on stderr with exit 0.
 - Pull request CI: pending.
 - Release image build and smoke on both architectures: pending.

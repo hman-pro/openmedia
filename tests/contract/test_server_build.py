@@ -39,7 +39,6 @@ def test_audit_passes_with_four_pinned_images(tmp_path):
     assert publish.audit_pins(_tree(tmp_path, BASE_ARGS + SERVER + '\n')) is True
 
 
-@pytest.mark.xfail(strict=True, reason='T013 adds the server image pin to the Dockerfile; remove this marker then')
 def test_repository_dockerfile_pins_the_server_image():
     assert publish.audit_pins(ROOT) is True
 
@@ -184,7 +183,7 @@ def test_incorporated_sources_resolve_to_reviewed_components():
 
 def test_every_policy_component_stays_consistent_after_the_addition():
     entry = copy.deepcopy(_server_entry())
-    assert entry['embedded_review'] == 'complete' and 'RUN_ID_PLACEHOLDER' in entry['provenance']
+    assert entry['embedded_review'] == 'complete' and '48340099032' in entry['provenance'] and 'RUN_ID_PLACEHOLDER' not in entry['provenance']
     assert '.github/workflows/telegram-bot-api.yml' in entry['provenance'] and 'actions/attest' in entry['provenance']
 
 
@@ -194,7 +193,6 @@ def test_the_inventory_probe_and_collector_check_the_server_version_by_output():
     assert "Bot API 10.5" in (ROOT / 'scripts/release/collect_sources.py').read_text()
 
 
-@pytest.mark.xfail(strict=True, reason='T013 adds the server image pin to the Dockerfile; remove this marker then')
 def test_dockerfile_pin_tag_matches_the_policy_revision():
     tag = re.search(r'^ARG TELEGRAM_BOT_API_IMAGE=\S+?:(\S+?)@sha256:', (ROOT / 'Dockerfile').read_text(), re.M).group(1)
     assert tag == '10.5-' + _server_entry()['source_revision'][:7] == '10.5-5df614c'

@@ -86,7 +86,7 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
 
 ## Phase 5: US3 — the updater in local mode (P3)
 
-- [ ] T013 Pin the published server image in `Dockerfile` (`ARG TELEGRAM_BOT_API_IMAGE=…@sha256`,
+- [X] T013 Pin the published server image in `Dockerfile` (`ARG TELEGRAM_BOT_API_IMAGE=…@sha256`,
   stage, `COPY`, `--version` in the `RUN` check) using the digest from the T001 run.
 - [X] T014 `--send-notice <chat_id>` in `src/openmedia/__main__.py` per contract. Tests in
   `tests/integration/test_send_notice.py`: local mode posts to the fake loopback server, hosted
@@ -103,11 +103,11 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
 
 ## Phase 6: Polish — release policy, smoke, records
 
-- [ ] T016 Release policy: `release/source-policy.json` component (research R3) with the T001
+- [X] T016 Release policy: `release/source-policy.json` component (research R3) with the T001
   checksums; `collect_sources.py` mapping/version/build list; `inventory_probe.py`; regenerate
   `release/runtime-notices.*` and the policy bundle hashes; `THIRD_PARTY_NOTICES.md` row. Test:
   policy checksums = collector mapping path = Dockerfile ARG image (`test_server_build.py`).
-- [ ] T017 `scripts/smoke-container.sh` + `tests/fixtures/deployment/probe.py`: writable workspace
+- [X] T017 `scripts/smoke-container.sh` + `tests/fixtures/deployment/probe.py`: writable workspace
   volume, `telegram-bot-api --version`, still `--network none`, read-only elsewhere.
 - [X] T018 Records: amend 001 (cap), 003 (help text), 008 (configuration, release inputs), 010
   (`spec.md` clarification/FR-008/FR-010, `contracts/updater-cli.md`) with pointers to 011;
