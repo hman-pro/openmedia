@@ -35,9 +35,15 @@ def raw_manifest(reference, platform=None):
 
 # GitHub answers 5xx or drops the connection now and then; one such answer cost
 # v0.1.0-preview.13. Only these are retried, never a 4xx or a failed check.
-TRANSIENT = re.compile(r'\bHTTP 50[0234]\b|connection reset|i/o timeout|unexpected EOF|TLS handshake timeout', re.IGNORECASE)
+TRANSIENT = re.compile(r'\bHTTP 50[0234]\b|connection reset|i/o timeout|unexpected EOF|": EOF\b|TLS handshake timeout'
+    r'|context deadline exceeded|Client\.Timeout exceeded|GOAWAY', re.IGNORECASE)
 RETRY_DELAYS = (5, 15, 45)
 NEXT_STEP = 'Do not rerun failed jobs; cut a new version: python3 scripts/release/cut.py'
+
+
+def error_text(error):
+    text = error.stderr or ''
+    return text.decode('utf-8', 'replace') if isinstance(text, bytes) else text
 
 
 def retrying(action, done=None):
@@ -46,7 +52,7 @@ def retrying(action, done=None):
         try:
             return action(attempt > 0)
         except subprocess.CalledProcessError as error:
-            if delay is None or not TRANSIENT.search(error.stderr or ''): raise
+            if delay is None or not TRANSIENT.search(error_text(error)): raise
             print('Transient GitHub failure in ' + command_name(error.cmd) + '; retrying in ' + str(delay) + ' s', file=sys.stderr)
             sleep(delay)
             if done and done(): return None
@@ -388,7 +394,7 @@ def command_name(command):
 
 def failure_cause(error):
     if isinstance(error, subprocess.CalledProcessError):
-        detail = '\n'.join((error.stderr or '').strip().splitlines()[-5:])
+        detail = '\n'.join(error_text(error).strip().splitlines()[-5:])
         cause = command_name(error.cmd) + ' exited ' + str(error.returncode) + (': ' + detail if detail else '')
     else:
         cause = type(error).__name__ + ': ' + str(error)

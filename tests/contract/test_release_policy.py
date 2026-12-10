@@ -548,3 +548,43 @@ def test_failure_message_carries_release_errors(monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['publish.py', 'promote', '--directory', 'checked'])
     with pytest.raises(SystemExit) as raised: publish.main()
     assert 'Existing populated source draft requires a new version' in str(raised.value.code)
+
+
+def test_failure_message_decodes_byte_error_output(monkeypatch):
+    import subprocess
+    import publish
+    def fail(directory):
+        raise subprocess.CalledProcessError(1, ['regctl', 'manifest', 'get', 'x'], stderr=b'registry: HTTP 503\n')
+    monkeypatch.setattr(publish, 'promote', fail)
+    monkeypatch.setattr(sys, 'argv', ['publish.py', 'promote', '--directory', 'checked'])
+    with pytest.raises(SystemExit) as raised: publish.main()
+    message = str(raised.value.code)
+    assert 'regctl manifest get exited 1: registry: HTTP 503' in message and 'cut.py' in message
+
+
+@pytest.mark.parametrize('stderr', ['HTTP 503: Service Unavailable (https://uploads.github.com/x)', 'gh: HTTP 504',
+    'read tcp: connection reset by peer', 'dial tcp: i/o timeout', 'Post "https://uploads.github.com/x": EOF',
+    'unexpected EOF', 'net/http: TLS handshake timeout', 'context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
+    'http2: server sent GOAWAY and closed the connection'])
+def test_transient_github_failure_forms_are_retried(monkeypatch, stderr):
+    import subprocess
+    import publish
+    calls, sleeps = scripted_run(monkeypatch, [subprocess.CalledProcessError(1, ['gh', 'api'], stderr=stderr), '{}'])
+    assert publish.api('repos/x') == {} and sleeps == [5]
+
+
+def test_permanent_failure_skips_the_recheck(monkeypatch):
+    import subprocess
+    import publish
+    scripted_run(monkeypatch, [github_error(422, ['gh', 'release', 'edit'])])
+    monkeypatch.setattr(publish, 'get_release', lambda tag: pytest.fail('rechecked after a permanent failure'))
+    with pytest.raises(subprocess.CalledProcessError): publish.publish_draft('sources-v0.1.0-preview.3')
+
+
+def test_failed_recheck_stops_the_stage(monkeypatch):
+    import publish
+    calls, _ = scripted_run(monkeypatch, [github_error(503, ['gh', 'release', 'edit']), ''])
+    def lookup(tag): raise release.ReleaseError('Could not establish release state')
+    monkeypatch.setattr(publish, 'get_release', lookup)
+    with pytest.raises(release.ReleaseError): publish.publish_draft('sources-v0.1.0-preview.3')
+    assert len(calls) == 1
