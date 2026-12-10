@@ -14,7 +14,9 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+from time import sleep
 from urllib.parse import quote
 from urllib.request import urlopen, Request
 
@@ -31,7 +33,39 @@ def raw_manifest(reference, platform=None):
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
-def api(path): return json.loads(run(['gh', 'api', '-H', 'X-GitHub-Api-Version: 2026-03-10', path]))
+# GitHub answers 5xx or drops the connection now and then; one such answer cost
+# v0.1.0-preview.13. Only these are retried, never a 4xx or a failed check.
+TRANSIENT = re.compile(r'\bHTTP 50[0234]\b|connection reset|i/o timeout|unexpected EOF|TLS handshake timeout', re.IGNORECASE)
+RETRY_DELAYS = (5, 15, 45)
+NEXT_STEP = 'Do not rerun failed jobs; cut a new version: python3 scripts/release/cut.py'
+
+
+def retrying(action, done=None):
+    """Call action(again) until it succeeds. After a transient failure, done() may say GitHub applied it anyway."""
+    for attempt, delay in enumerate(RETRY_DELAYS + (None,)):
+        try:
+            return action(attempt > 0)
+        except subprocess.CalledProcessError as error:
+            if delay is None or not TRANSIENT.search(error.stderr or ''): raise
+            print('Transient GitHub failure in ' + command_name(error.cmd) + '; retrying in ' + str(delay) + ' s', file=sys.stderr)
+            sleep(delay)
+            if done and done(): return None
+
+
+def api(path): return json.loads(retrying(lambda again: run(['gh', 'api', '-H', 'X-GitHub-Api-Version: 2026-03-10', path])))
+
+
+def upload(tag, paths):
+    # Callers upload only to a draft that was new or empty, so a retry replaces only this run's partial upload.
+    retrying(lambda again: run(['gh', 'release', 'upload', tag, '--repo', REPOSITORY] + (['--clobber'] if again else []) + list(paths)))
+
+
+def edit(tag, *flags): retrying(lambda again: run(['gh', 'release', 'edit', tag, '--repo', REPOSITORY, *flags]))
+
+
+def publish_draft(tag, *flags):
+    def published(): return (get_release(tag) or {'draft': True})['draft'] is False
+    retrying(lambda again: run(['gh', 'release', 'edit', tag, '--repo', REPOSITORY, '--draft=false', *flags]), published)
 
 
 def release_identity():
@@ -175,7 +209,8 @@ def create_draft(tag, revision, directory, title):
         return existing
     notes = Path(directory) / 'release-notes.txt'
     notes.write_text(draft_notes())
-    run(['gh', 'release', 'create', tag, '--repo', REPOSITORY, '--verify-tag', '--target', revision, '--draft', '--prerelease', '--title', title, '--notes-file', str(notes)])
+    retrying(lambda again: run(['gh', 'release', 'create', tag, '--repo', REPOSITORY, '--verify-tag', '--target', revision, '--draft', '--prerelease', '--title', title, '--notes-file', str(notes)]),
+        lambda: get_release(tag) is not None)
     return get_release(tag)
 
 
@@ -191,8 +226,8 @@ def stage_sources(directory):
     else:
         if existing: require(not existing['assets'], 'Existing populated source draft requires a new version')
         else: create_draft(tag, revision, directory, 'Matching sources for ' + version)
-        run(['gh', 'release', 'upload', tag, '--repo', REPOSITORY] + [str(directory / a['name']) for a in assets])
-        run(['gh', 'release', 'edit', tag, '--repo', REPOSITORY, '--draft=false'])
+        upload(tag, [str(directory / a['name']) for a in assets])
+        publish_draft(tag)
     published = get_release(tag)
     require(published and not published['draft'] and published.get('immutable') is True and peel_tag(tag) == revision, 'Completed immutable source release required')
     with tempfile.TemporaryDirectory(prefix='openmedia-public-source-') as temporary:
@@ -321,8 +356,8 @@ def finalize(directory):
     # Source materials remain in their already completed immutable release.
     names = [a['name'] for a in manifest['artifacts'] if '/download/' + version + '/' in a['url']]
     names += ['release-manifest.json', 'release-manifest.sigstore.json', 'provenance.sigstore.json', 'SHA256SUMS']
-    run(['gh', 'release', 'upload', version, '--repo', REPOSITORY] + [str(directory / name) for name in names])
-    run(['gh', 'release', 'edit', version, '--repo', REPOSITORY, '--draft=false', '--prerelease', '--latest=false'])
+    upload(version, [str(directory / name) for name in names])
+    publish_draft(version, '--prerelease', '--latest=false')
     published = get_release(version)
     require(published.get('immutable') is True, 'Final release was not immutable')
     # Acceptance is downstream of finalization; failure never replaces locked assets.
@@ -334,13 +369,33 @@ def finalize(directory):
             download_public(SOURCE + '/releases/download/' + version + '/' + name, target / name, expected)
         verify(target, IMAGE + '@' + manifest['index_digest'], version, revision, default_policy())
     notes = directory / 'accepted-notes.txt'; notes.write_text(accepted_notes(version))
-    run(['gh', 'release', 'edit', version, '--repo', REPOSITORY, '--title', version + ' preview', '--notes-file', str(notes)])
+    edit(version, '--title', version + ' preview', '--notes-file', str(notes))
 
 
 def incomplete(directory):
     version, _ = release_identity(); directory = Path(directory); directory.mkdir(exist_ok=True)
     path = directory / 'incomplete-notes.txt'; path.write_text('INCOMPLETE public distribution: a post-push verification or evidence-download gate failed. Images may already be distributed. Matching sources are retained at sources-' + version + '. No acceptance claim is made; immutable artifacts will not be replaced. Inspect this Actions run and use a new version for content changes.\n')
-    run(['gh', 'release', 'edit', version, '--repo', REPOSITORY, '--title', version + ' — INCOMPLETE preview', '--notes-file', str(path)])
+    edit(version, '--title', version + ' — INCOMPLETE preview', '--notes-file', str(path))
+
+
+def command_name(command):
+    words = []
+    for word in (command if isinstance(command, (list, tuple)) else [str(command)])[:3]:
+        if not re.fullmatch(r'[a-z][a-z-]*', str(word)): break
+        words.append(str(word))
+    return ' '.join(words) or 'command'
+
+
+def failure_cause(error):
+    if isinstance(error, subprocess.CalledProcessError):
+        detail = '\n'.join((error.stderr or '').strip().splitlines()[-5:])
+        cause = command_name(error.cmd) + ' exited ' + str(error.returncode) + (': ' + detail if detail else '')
+    else:
+        cause = type(error).__name__ + ': ' + str(error)
+    for name in ('GH_TOKEN', 'GITHUB_TOKEN'):
+        secret = os.environ.get(name)
+        if secret: cause = cause.replace(secret, '***')
+    return cause
 
 
 def main():
@@ -349,8 +404,9 @@ def main():
     try:
         if args.command == 'audit-pins': audit_pins()
         else: globals()[args.command.replace('-', '_')](args.directory)
-    except (ReleaseError, OSError, ValueError, KeyError, subprocess.SubprocessError):
-        raise SystemExit('Release stage failed: ' + args.command + '; distribution remains incomplete') from None
+    except (ReleaseError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise SystemExit('Release stage failed: ' + args.command + '; distribution remains incomplete\nCause: '
+            + failure_cause(error) + '\n' + NEXT_STEP) from None
 
 
 if __name__ == '__main__': main()
