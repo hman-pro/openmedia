@@ -82,6 +82,14 @@ and checked before either image is pushed, without rebuilding. The workflow publ
 completed sources-only release before images, keeps the image release draft until all
 evidence is attached, and marks partial failures incomplete. Test with release immutability
 enabled so no step depends on adding assets after publication.
+
+Later previews (amended 2026-12-10): from a clean, current checkout of `main`, run
+`python3 scripts/release/cut.py`. It refuses unless HEAD's CI on `main` passed and the newest
+`sources` job on `main` passed within 7 days with no release input changed since, because a
+release that fails after its permanent tags are pushed spends the version. It then asks for the
+version to be typed back, creates and verifies the SSH-signed pair, pushes both atomically and
+watches `release.yml`. CI runs on `main` weekly (sources included); a failure opens the
+`Weekly release check failed` issue and the next pass closes it.
 Verify each boundary separately: failed pre-push checks produce zero image pushes;
 signing/local-verification or anonymous-image failures after a push leave the final
 release draft and distribution incomplete; failures redownloading final public evidence

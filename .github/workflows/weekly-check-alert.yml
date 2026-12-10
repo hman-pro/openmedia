@@ -1,0 +1,39 @@
+name: Weekly check alert
+# Kept apart from ci.yml, which stays read-only because release.yml calls it.
+on:
+  workflow_run:
+    workflows: ['Checked release artifacts']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  alert:
+    # A manual re-check (gh workflow run ci.yml --ref main) can close the issue too.
+    if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the weekly check issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          title='Weekly release check failed'
+          # Only an issue this workflow opened; anyone can open one with the same title.
+          open=$(gh issue list --state open --author app/github-actions --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$open" ]; then gh issue close "$open" --comment "Passed again: $RUN_URL"; fi
+            exit 0
+          fi
+          body="The weekly run on main ended **$CONCLUSION**: $RUN_URL
+
+          If the \`sources\` job failed, Debian has likely moved a package the image uses; a release
+          cut now would fail after its permanent tags are pushed. Fix on main, then re-run the
+          check with \`gh workflow run ci.yml --ref main\`."
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
