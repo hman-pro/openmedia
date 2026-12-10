@@ -15,7 +15,7 @@ from typing import Any
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError, TimedOut
 
 from openmedia.media_titles import DeliveryLabels, derive_media_titles
-from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaKind, MediaType
+from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaType
 from openmedia.network import FileBoundaryError, ResponseTooLarge, validate_owned_file
 from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, COVER_FILE, DownloadResult
 
@@ -55,6 +55,18 @@ def _jpeg_size(data: bytes) -> tuple[int, int] | None:
             width = int.from_bytes(data[index + 7:index + 9], "big")
             return width, height
         index += 2 + length
+    return None
+
+
+PLAYER_TITLE_MAX_CHARS = 128
+
+
+def _player_title(text: str | None) -> str | None:
+    """The first non-blank line, at most 128 characters: a whole Instagram caption is no title."""
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line:
+            return line if len(line) <= PLAYER_TITLE_MAX_CHARS else line[:PLAYER_TITLE_MAX_CHARS - 1] + "\u2026"
     return None
 
 
@@ -120,10 +132,10 @@ async def _send(
     duration_seconds: float | None,
     timeout: float,
 ) -> Any:
-    """``video``/``silent`` play inline via ``sendVideo``; music audio in MP3/M4A plays via ``sendAudio``.
+    """``video``/``silent`` play inline via ``sendVideo``; audio in MP3/M4A plays via ``sendAudio``.
 
-    Music means the audio route (SoundCloud, YouTube Music). Other music formats, any other
-    audio, and every picture stay a document.
+    That holds on every route (2026-12-10 design). Other audio formats and every picture stay
+    a document.
     """
     common = {
         "chat_id": request.chat_id,
@@ -150,17 +162,13 @@ async def _send(
             hints["duration"] = int(round(duration_seconds))
         return await bot.send_video(video=file, supports_streaming=True, **hints, **common)
     metadata = request.metadata
-    if (
-        selected.media_type == MediaType.AUDIO
-        and metadata is not None
-        and metadata.media_kind == MediaKind.AUDIO
-        and downloaded.extension.lower() in PLAYER_EXTENSIONS
-    ):
+    if selected.media_type == MediaType.AUDIO and downloaded.extension.lower() in PLAYER_EXTENSIONS:
         # Metadata hints only; the uploaded bytes are the native file, unchanged (009 R8).
         audio_hints: dict[str, Any] = {}
-        if metadata.title_or_caption:
-            audio_hints["title"] = metadata.title_or_caption
-        if metadata.creator:
+        title = _player_title(metadata.title_or_caption) if metadata is not None else None
+        if title:
+            audio_hints["title"] = title
+        if metadata is not None and metadata.creator:
             audio_hints["performer"] = metadata.creator
         measured = downloaded.duration_seconds if downloaded.duration_seconds is not None else duration_seconds
         if measured is not None and measured >= 0:

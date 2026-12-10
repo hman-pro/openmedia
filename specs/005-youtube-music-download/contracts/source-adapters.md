@@ -46,7 +46,8 @@ keep their original native extensions and bytes. (Amended 2026-12-08, [design](.
 M4A/MP3 music audio is sent with `send_audio`, other music audio with `send_document`.
 On the YouTube music route, normalization also sets `MediaMetadata.cover_url` to the largest
 listed `.jpg` thumbnail whose sides are both 1..320 px, and `creator` prefers yt-dlp's
-`artists`, then `artist`, then the uploader chain.) No new host
+`artists`, then `artist`, then the uploader chain. Since 2026-12-10 every YouTube page, music
+route or not, sets the same `cover_url`, so ordinary `Audio only` also gets a player cover.) No new host
 allowlist exemption, cookie jar, upload service, or worker protocol version is needed.
 
 ## Required controlled evidence

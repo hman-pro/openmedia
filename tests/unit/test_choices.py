@@ -180,7 +180,7 @@ def test_youtube_like_picks_720p_merge_720p_avc1_and_best_audio() -> None:
     assert list(kinds) == ["video", "silent", "audio"]
     assert kinds["video"].source_format_id == "136+140"
     assert kinds["silent"].source_format_id == "136"
-    assert kinds["audio"].source_format_id == "251"
+    assert kinds["audio"].source_format_id == "140"
     assert [option.option_id for option in result.options] == [0, 1, 2]
     assert dict(result.missing) == {}
     assert result.automatic is False
@@ -474,7 +474,7 @@ def test_video_with_non_aac_audio_is_not_phone_playable() -> None:
     assert result.missing["video"] == "not_offered"
 
 
-def test_audio_picks_highest_bitrate_any_extension_that_fits() -> None:
+def test_audio_prefers_aac_m4a_that_fits() -> None:
     choices = load()
     options = [
         audio(0, "140", extension="m4a", bitrate=129.0, size=3 * MB),
@@ -482,10 +482,31 @@ def test_audio_picks_highest_bitrate_any_extension_that_fits() -> None:
         audio(2, "huge", extension="m4a", bitrate=320.0, size=60 * MB),
     ]
     result = run(choices, options)
-    assert [option.source_format_id for option in result.options] == ["251"]
+    assert [option.source_format_id for option in result.options] == ["140"]
     assert result.automatic is True
     assert result.missing["video"] == "not_offered"
     assert result.missing["silent"] == "not_offered"
+
+
+def test_audio_keeps_opus_when_aac_is_too_large() -> None:
+    choices = load()
+    options = [
+        audio(0, "140", extension="m4a", bitrate=129.0, size=60 * MB),
+        audio(1, "249", acodec="opus", extension="webm", bitrate=50.0, size=4 * MB),
+    ]
+    result = run(choices, options)
+    assert [option.source_format_id for option in result.options] == ["249"]
+    assert "audio" not in result.missing
+
+
+def test_audio_without_aac_keeps_best_bitrate() -> None:
+    choices = load()
+    options = [
+        audio(0, "249", acodec="opus", extension="webm", bitrate=50.0, size=2 * MB),
+        audio(1, "251", acodec="opus", extension="webm", bitrate=160.0, size=4 * MB),
+    ]
+    result = run(choices, options)
+    assert [option.source_format_id for option in result.options] == ["251"]
 
 
 def test_audio_prefers_known_size_over_unknown_size() -> None:

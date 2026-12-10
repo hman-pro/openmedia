@@ -367,6 +367,9 @@ class RecordingBot:
     async def send_document(self, **kwargs: Any):
         return await self._send("send_document", "document", kwargs)
 
+    async def send_audio(self, **kwargs: Any):
+        return await self._send("send_audio", "audio", kwargs)
+
     async def send_video(self, **kwargs: Any):
         return await self._send("send_video", "video", kwargs)
 
@@ -991,7 +994,7 @@ class TitledDeliveryHarness(Harness):
     [
         ("youtube", ChoiceKind.VIDEO, "send_video", "mp4", "18", False, True),
         ("youtube", ChoiceKind.SILENT, "send_video", "mp4", "137", False, True),
-        ("youtube", ChoiceKind.AUDIO, "send_document", "m4a", "140", False, True),
+        ("youtube", ChoiceKind.AUDIO, "send_audio", "m4a", "140", False, True),
         ("linkedin", ChoiceKind.VIDEO, "send_video", "mp4", "1", True, True),
         ("instagram", ChoiceKind.VIDEO, "send_video", "mp4", "dash-1", True, True),
         ("instagram-picture", ChoiceKind.IMAGE, "send_document", "jpg", None, True, False),
@@ -1060,6 +1063,10 @@ async def test_source_title_is_on_the_final_media_call_without_changing_delivery
     if expected_method == "send_video":
         assert sent["supports_streaming"] is True
         assert (sent["width"], sent["height"], sent["duration"]) == (854, 480, 7)
+    elif expected_method == "send_audio":
+        # Music player hints only; no video hints (2026-12-10 design).
+        assert sent["title"] == title and sent["duration"] == 12
+        assert not {"supports_streaming", "width", "height"}.intersection(sent)
     else:
         assert not {"supports_streaming", "width", "height", "duration"}.intersection(sent)
     terminal = harness.registry.terminal(request.request_id)
@@ -1182,7 +1189,7 @@ async def test_local_mode_offers_and_delivers_the_184_mb_audio_by_path(tmp_path:
 
     harness = harness_with_limit(tmp_path, LOCAL_LIMIT)
     transport = FakeTelegramTransport()
-    transport.queue_result("sendDocument", {"message_id": 99, "date": 0, "chat": {"id": 77, "type": "private"}})
+    transport.queue_result("sendAudio", {"message_id": 99, "date": 0, "chat": {"id": 77, "type": "private"}})
     bot = Bot(FAKE_BOT_TOKEN, request=transport, get_updates_request=FakeTelegramTransport(), local_mode=True)
 
     async def deliver(request, downloaded):
@@ -1204,7 +1211,7 @@ async def test_local_mode_offers_and_delivers_the_184_mb_audio_by_path(tmp_path:
     delivered = await workflow.select(request_id=request.request_id, user_id=7, chat_id=77,
         preview_message_id=CARD_MESSAGE_ID, option_id=audio.option_id)
     assert delivered.status == "confirmed"
-    [call] = transport.calls_to("sendDocument")
-    sent = Path(unquote(urlsplit(call.parameters["document"]).path))
-    assert call.parameters["document"].startswith("file://") and "document" not in call.multipart
+    [call] = transport.calls_to("sendAudio")
+    sent = Path(unquote(urlsplit(call.parameters["audio"]).path))
+    assert call.parameters["audio"].startswith("file://") and "audio" not in call.multipart
     assert os.stat(sent).st_ino == os.stat(tmp_path / "selected.m4a").st_ino

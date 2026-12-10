@@ -52,8 +52,8 @@ stale ones. A forged or foreign callback cannot inspect another user's request d
 After an accepted selection, remove the keyboard and show the selected choice and downloading
 state, then sending. Upload the local file with `sendDocument` to preserve native bytes.
 (amended by 003) `Video` and `Video (no sound)` choices are uploaded with `sendVideo`
-(`supports_streaming=true`) so they play inline; `Audio only` and pictures stay on
-`sendDocument`. See `specs/003-streamlined-bot-ux/contracts/telegram-bot.md` "Delivery method".
+(`supports_streaming=true`) so they play inline; `Audio only` in M4A/MP3 uses `sendAudio`
+(amended 2026-12-10), other audio and pictures stay on `sendDocument`. See `specs/003-streamlined-bot-ux/contracts/telegram-bot.md` "Delivery method".
 Do not require a media-player-compatible format or convert an image into a photo upload.
 A successful returned Message confirms delivery; a separate completion notice is optional
 because the delivered attachment itself completes the flow.

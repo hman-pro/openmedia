@@ -97,7 +97,8 @@ async def test_success_flow_records_every_stage(trace: Trace, tmp_path: Path) ->
 
 @pytest.mark.parametrize("media_type,extension,mime_type,method", [
     ("video", "mp4", "video/mp4", "send_video"),
-    ("audio", "m4a", "audio/mp4", "send_document"),
+    ("audio", "m4a", "audio/mp4", "send_audio"),
+    ("audio", "webm", "audio/webm", "send_document"),
 ])
 async def test_delivery_titles_stay_out_of_diagnostics_and_console(
     trace: Trace, tmp_path: Path, capsys: pytest.CaptureFixture[str],
@@ -113,7 +114,8 @@ async def test_delivery_titles_stay_out_of_diagnostics_and_console(
     downloaded = DownloadResult(path=path, actual_bytes=7, media_id=MEDIA_ID,
         source_format_id="native", media_type=media_type, extension=extension, mime_type=mime_type)
     bot = SimpleNamespace(send_video=AsyncMock(return_value=SimpleNamespace(message_id=9)),
-        send_document=AsyncMock(return_value=SimpleNamespace(message_id=9)))
+        send_document=AsyncMock(return_value=SimpleNamespace(message_id=9)),
+        send_audio=AsyncMock(return_value=SimpleNamespace(message_id=9)))
 
     async def deliver(request: Any, result: DownloadResult) -> DeliveryResult:
         return await deliver_media(bot, request=request, downloaded=result,
@@ -135,8 +137,8 @@ async def test_delivery_titles_stay_out_of_diagnostics_and_console(
     sent.assert_awaited_once()
     assert sent.await_args.kwargs["caption"] == title
     assert sent.await_args.kwargs["filename"] == f"PrivateTitleSentinel_A&B.{extension}"
-    other = bot.send_document if method == "send_video" else bot.send_video
-    other.assert_not_awaited()
+    for other in {"send_video", "send_document", "send_audio"} - {method}:
+        getattr(bot, other).assert_not_awaited()
     assert stages(entries, request.request_id) == ["received", "inspection_started",
         "inspection_finished", "selection", "download_started", "download_finished", "send_started"]
     allowed = {"ts", "level", "origin", "stage", "request_id", "platform", "elapsed_seconds",

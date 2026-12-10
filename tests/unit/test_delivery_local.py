@@ -18,7 +18,8 @@ from tests.conftest import FAKE_BOT_TOKEN, FakeTelegramTransport
 TITLE = "Zażółć: Mezzo Valzer #1"
 KINDS = {
     "video": ("video", "mp4", "video/mp4", "sendVideo", "video"),
-    "audio": ("audio", "m4a", "audio/mp4", "sendDocument", "document"),
+    "audio": ("audio", "m4a", "audio/mp4", "sendAudio", "audio"),
+    "audio-webm": ("audio", "webm", "audio/webm", "sendDocument", "document"),
     "image": ("image", "jpg", "image/jpeg", "sendDocument", "document"),
     "music": ("audio", "m4a", "audio/mp4", "sendAudio", "audio"),
 }
@@ -55,7 +56,7 @@ async def run(bot, request, result, tmp_path, *, local_mode: bool):
         local_mode=local_mode)
 
 
-@pytest.mark.parametrize("kind", ["video", "audio", "image", "music"])
+@pytest.mark.parametrize("kind", ["video", "audio", "audio-webm", "image", "music"])
 async def test_local_mode_sends_a_file_uri_to_a_hard_link_named_after_the_title(tmp_path: Path, kind: str) -> None:
     request, result, method, argument = build(tmp_path, kind)
     bot, transport = make_bot(True)

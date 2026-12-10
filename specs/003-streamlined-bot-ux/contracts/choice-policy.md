@@ -34,7 +34,7 @@ choose(options: Sequence[FormatOption], *, media_kind: MediaKind, max_file_bytes
 
 | Case | Expect |
 |---|---|
-| YouTube-like: avc1 144–1080p video-only, 18 muxed, m4a 140, opus 251, merges | `video` = 720p merge; `silent` = 720p avc1; `audio` = 251 |
+| YouTube-like: avc1 144–1080p video-only, 18 muxed, m4a 140, opus 251, merges | `video` = 720p merge; `silent` = 720p avc1; `audio` = 140 (AAC M4A preferred, amended 2026-12-10) |
 | Vertical 720×1280 avc1 | Tier 1 (shorter side 720) |
 | Only `height` known (width absent), heights 360 and 1080 | Height used as shorter side: `video` = 360 |
 | LinkedIn-like: two MP4s with no codecs, dimensions, or size | `video` = lower `option_id`, `automatic=true` |
@@ -48,6 +48,13 @@ choose(options: Sequence[FormatOption], *, media_kind: MediaKind, max_file_bytes
 | Only `silent` fits; video with sound or audio is `too_large` | only `silent`, `automatic=false` |
 | Image | one image option, `automatic=true` |
 | Unknown sizes only | unknown-size candidates used; known-size candidates preferred when present |
+
+## Audio only prefers AAC M4A (amended 2026-12-10, [design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md))
+
+Every `Audio only` choice, not only music, prefers eligible native AAC in M4A/MP4 (Telegram's
+music player plays it) and falls back to all native audio when none fits the cap. The existing
+size/bitrate/tie policy applies within each group, and the `audio` missing reason is unchanged.
+So a long video in hosted mode whose AAC exceeds the cap still keeps a fitting Opus choice.
 
 ## YouTube Music extension (amended by 005)
 

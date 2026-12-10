@@ -1,4 +1,4 @@
-"""Music-route audio (SoundCloud, YouTube Music) is sent with sendAudio (009 contracts/audio-delivery.md)."""
+"""Audio in M4A/MP3 is sent with sendAudio on every route (009 contracts/audio-delivery.md, 2026-12-10 design)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from telegram.error import TimedOut
 
-from openmedia.delivery import COVER_MAX_BYTES, COVER_MAX_SIDE, cover_thumbnail, deliver_media
+from openmedia.delivery import COVER_MAX_BYTES, COVER_MAX_SIDE, _player_title, cover_thumbnail, deliver_media
 from openmedia.models import DownloadRequest, FormatOption, MediaKind, MediaMetadata
 from openmedia.sources import DownloadResult
 
@@ -129,15 +129,68 @@ async def test_soundcloud_mp3_uses_send_audio(tmp_path):
     assert [method for method, _ in bot.calls] == ["send_audio"]
 
 
-async def test_non_music_audio_stays_a_document(tmp_path):
-    request, result = audio_request(tmp_path, platform="youtube")
+def ordinary_video(request: DownloadRequest, *, title: str | None = "Mezzo Valzer") -> None:
     metadata = request.metadata
     request.metadata = MediaMetadata(metadata.platform, "https://www.youtube.com/watch?v=abcDEF12345",
-        metadata.media_id, title_or_caption=metadata.title_or_caption, creator=metadata.creator,
+        metadata.media_id, title_or_caption=title, creator=metadata.creator,
         duration_seconds=181.0, media_kind=MediaKind.VIDEO)
+
+
+async def test_ordinary_video_m4a_audio_uses_send_audio(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    ordinary_video(request)
+    cover = jpeg(320, 180)
+    (tmp_path / "cover.jpg").write_bytes(cover)
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    method, kwargs = bot.calls[0]
+    assert method == "send_audio"
+    assert kwargs["title"] == "Mezzo Valzer" and kwargs["performer"] == "Example Artist"
+    assert kwargs["duration"] == 180
+    assert bot.bytes == [result.path.read_bytes()] and bot.thumbnails == [cover]
+
+
+async def test_ordinary_video_webm_audio_stays_a_document(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="251", extension="webm",
+        mime_type="audio/webm")
+    ordinary_video(request)
     bot = AudioBot()
     await deliver(bot, request, result, tmp_path)
     assert [method for method, _ in bot.calls] == ["send_document"]
+
+
+async def test_a_long_caption_gives_a_one_line_player_title(tmp_path):
+    caption = "First line of a reel\n#tag #tag\n" + "x" * 300
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    ordinary_video(request, title=caption)
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    method, kwargs = bot.calls[0]
+    assert method == "send_audio" and kwargs["title"] == "First line of a reel"
+
+
+async def test_audio_without_metadata_uses_send_audio_without_hints(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    request.metadata = None
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    method, kwargs = bot.calls[0]
+    assert method == "send_audio" and "title" not in kwargs and "performer" not in kwargs
+    assert bot.bytes == [result.path.read_bytes()]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Mezzo Valzer", "Mezzo Valzer"),
+    ("a\nb", "a"),
+    ("\n\n  x  \ny", "x"),
+    ("x" * 128, "x" * 128),
+    ("x" * 200, "x" * 127 + "\u2026"),
+    ("   ", None),
+    ("", None),
+    (None, None),
+])
+def test_player_title_is_one_short_line(text, expected):
+    assert _player_title(text) == expected
 
 
 async def test_an_audio_timeout_is_still_an_unknown_outcome(tmp_path):
