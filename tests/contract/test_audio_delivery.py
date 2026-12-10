@@ -6,7 +6,7 @@ import struct
 from pathlib import Path
 
 import pytest
-from telegram.error import TimedOut
+from telegram.error import BadRequest, Forbidden, TimedOut
 
 from openmedia.delivery import COVER_MAX_BYTES, COVER_MAX_SIDE, _player_title, cover_thumbnail, deliver_media
 from openmedia.models import DownloadRequest, FormatOption, MediaKind, MediaMetadata
@@ -177,6 +177,32 @@ async def test_audio_without_metadata_uses_send_audio_without_hints(tmp_path):
     method, kwargs = bot.calls[0]
     assert method == "send_audio" and "title" not in kwargs and "performer" not in kwargs
     assert bot.bytes == [result.path.read_bytes()]
+
+
+async def test_a_rejected_audio_upload_falls_back_to_a_document_once(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    ordinary_video(request)
+    bot = AudioBot(BadRequest("Wrong file type"), 92)
+    delivery = await deliver(bot, request, result, tmp_path)
+    assert delivery.status == "confirmed" and delivery.message_id == 92
+    assert [method for method, _ in bot.calls] == ["send_audio", "send_document"]
+    assert bot.bytes == [result.path.read_bytes()] * 2
+
+
+async def test_a_rejected_fallback_document_is_a_failure(tmp_path):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    bot = AudioBot(BadRequest("Wrong file type"), BadRequest("Still wrong"))
+    delivery = await deliver(bot, request, result, tmp_path)
+    assert delivery.status == "failed"
+    assert [method for method, _ in bot.calls] == ["send_audio", "send_document"]
+
+
+@pytest.mark.parametrize("error", [Forbidden("blocked"), TimedOut()])
+async def test_other_audio_errors_never_fall_back(tmp_path, error):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="140")
+    bot = AudioBot(error)
+    await deliver(bot, request, result, tmp_path)
+    assert [method for method, _ in bot.calls] == ["send_audio"]
 
 
 @pytest.mark.parametrize(("text", "expected"), [

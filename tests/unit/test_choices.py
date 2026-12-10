@@ -499,6 +499,16 @@ def test_audio_keeps_opus_when_aac_is_too_large() -> None:
     assert "audio" not in result.missing
 
 
+def test_audio_prefers_a_known_fitting_size_over_unknown_size_aac() -> None:
+    choices = load()
+    options = [
+        audio(0, "140", extension="m4a", bitrate=129.0),
+        audio(1, "249", acodec="opus", extension="webm", bitrate=50.0, size=4 * MB),
+    ]
+    result = run(choices, options)
+    assert [option.source_format_id for option in result.options] == ["249"]
+
+
 def test_audio_without_aac_keeps_best_bitrate() -> None:
     choices = load()
     options = [

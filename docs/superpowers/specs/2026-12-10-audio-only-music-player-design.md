@@ -100,3 +100,17 @@ logging rules.
 ## Left to the builder
 
 Test names and fixtures; where the title shortening helper lives.
+
+## Review outcome (2026-12-10)
+
+A fresh reviewer found no arrival regression. Applied:
+- A `BadRequest` from `send_audio` (a definite rejection, nothing posted) retries once with
+  `send_document` and the same bytes inside the same deadline, so a file Telegram refuses as
+  audio still arrives the way it did before. Timeouts and blocks are not retried.
+- Ordinary `Audio only` filters sizes over all audio before preferring AAC, so an unknown-size
+  AAC never beats a known-size option that fits. The music route keeps its 005 rule.
+- Stale statements in 003 `spec.md`/`research.md` and the 006 contract amended.
+
+Deferred minors: AAC in an `.mp4` audio file is preferred but goes as a document (no current
+source emits one); `_player_title` cuts by code point, not grapheme, and also applies to the
+music route (titles over 128 characters or several lines).

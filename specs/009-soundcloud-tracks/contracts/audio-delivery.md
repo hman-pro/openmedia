@@ -20,6 +20,7 @@ Amended again 2026-12-10 ([design](../../../docs/superpowers/specs/2026-12-10-au
 |---|---|
 | the selected option is `audio` and the file is `.m4a` or `.mp3` (any route: SoundCloud, YouTube Music, ordinary YouTube, Instagram, …) | `send_audio` |
 | other audio (e.g. WebM/Opus) | `send_document` |
+| `send_audio` rejected with `BadRequest` (definite, nothing posted) | one `send_document` retry with the same bytes, inside the same deadline |
 | video or silent video (unchanged) | `send_video` |
 | everything else (unchanged) | `send_document` |
 

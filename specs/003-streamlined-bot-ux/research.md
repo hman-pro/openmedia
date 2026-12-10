@@ -49,6 +49,10 @@ to the tree at `cb50757`.
 - **Decision**: The selectable audio-only candidate with the highest bitrate whose known size
   fits; unknown-size candidates only when none has a known size. Any extension the adapter
   already accepts (`m4a`, `webm`, `opus`). Delivered as a document.
+- **Amended 2026-12-10** (`docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`):
+  among the candidates that fit, AAC in M4A/MP4 is preferred (YouTube 140 over Opus 251), and
+  M4A/MP3 are sent with `sendAudio` (one document retry on a rejection) so they play in
+  Telegram's music player.
 - **Rationale**: Clarification Q "Audio only" → B (highest quality, any format). On YouTube
   this is usually Opus 251 (`.webm`); iOS users may need another app to play it. Accepted in
   the spec edge cases.

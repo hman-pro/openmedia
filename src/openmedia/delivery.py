@@ -25,7 +25,7 @@ from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, COVER
 COVER_MAX_BYTES = AUDIO_COVER_MAX_BYTES
 COVER_MAX_SIDE = AUDIO_COVER_MAX_SIDE
 COVER_NAME = "thumbnail.jpg"
-# Telegram's sendAudio plays MP3 and M4A; other music audio (e.g. WebM/Opus) stays a document.
+# Telegram's sendAudio plays MP3 and M4A; other audio (e.g. WebM/Opus) stays a document.
 PLAYER_EXTENSIONS = frozenset({"m4a", "mp3"})
 # Start-of-frame markers carry the dimensions; C4 (DHT), C8 (JPG) and CC (DAC) share the range.
 _SOF_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
@@ -59,6 +59,10 @@ def _jpeg_size(data: bytes) -> tuple[int, int] | None:
 
 
 PLAYER_TITLE_MAX_CHARS = 128
+
+
+def _player_audio(selected: FormatOption, downloaded: DownloadResult) -> bool:
+    return selected.media_type == MediaType.AUDIO and downloaded.extension.lower() in PLAYER_EXTENSIONS
 
 
 def _player_title(text: str | None) -> str | None:
@@ -131,6 +135,7 @@ async def _send(
     file: Any,
     duration_seconds: float | None,
     timeout: float,
+    as_document: bool = False,
 ) -> Any:
     """``video``/``silent`` play inline via ``sendVideo``; audio in MP3/M4A plays via ``sendAudio``.
 
@@ -162,7 +167,7 @@ async def _send(
             hints["duration"] = int(round(duration_seconds))
         return await bot.send_video(video=file, supports_streaming=True, **hints, **common)
     metadata = request.metadata
-    if selected.media_type == MediaType.AUDIO and downloaded.extension.lower() in PLAYER_EXTENSIONS:
+    if not as_document and _player_audio(selected, downloaded):
         # Metadata hints only; the uploaded bytes are the native file, unchanged (009 R8).
         audio_hints: dict[str, Any] = {}
         title = _player_title(metadata.title_or_caption) if metadata is not None else None
@@ -238,6 +243,7 @@ async def deliver_media(
         except OSError:
             return _failure("failed", "local_file", "Submit the link again.")
 
+    as_document = False
     while True:
         if monotonic() >= deadline:
             return _failure("failed", "timeout", "Retry with the link later.")
@@ -253,6 +259,7 @@ async def deliver_media(
                     file=file,
                     duration_seconds=duration_seconds,
                     timeout=max(0.1, deadline - monotonic()),
+                    as_document=as_document,
                 )
             message_id = getattr(message, "message_id", None)
             if not isinstance(message_id, int) or message_id <= 0:
@@ -275,6 +282,11 @@ async def deliver_media(
         except Forbidden:
             return _failure("failed", "blocked", "Unblock the bot and submit the link again.")
         except BadRequest:
+            if not as_document and _player_audio(selected, downloaded):
+                # A definite rejection, so nothing was posted: send the same bytes the way
+                # they went before 2026-12-10, once, inside the same deadline.
+                as_document = True
+                continue
             return _failure("failed", "telegram_rejected", "Choose another option or link.")
         except (TimedOut, NetworkError):
             # Telegram may have accepted the body before the connection failed.

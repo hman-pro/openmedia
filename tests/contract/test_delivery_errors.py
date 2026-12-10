@@ -201,14 +201,16 @@ async def test_send_video_confirmed_whatever_message_type_telegram_returns(carri
     [(BadRequest("rejected"), "telegram_rejected"), (Forbidden("blocked"), "blocked")],
 )
 async def test_definite_rejections_are_failed(kind, error, category, tmp_path: Path) -> None:
-    bot = Bot(error)
+    # A rejected sendAudio is retried once as a document (2026-12-10 design); a block is not.
+    fallback = kind == "audio" and category == "telegram_rejected"
+    bot = Bot(error, error) if fallback else Bot(error)
     result = await deliver(bot, tmp_path, kind, title="[Source] _title_")
     assert result.status == "failed"
     assert result.error_category == category
-    assert len(bot.calls) == 1
-    assert bot.calls[0][0] == METHOD[kind]
-    assert bot.calls[0][1]["caption"] == "[Source] _title_"
-    assert bot.bytes == [b"fixture-native-bytes"]
+    expected = [METHOD[kind], "send_document"] if fallback else [METHOD[kind]]
+    assert [method for method, _ in bot.calls] == expected
+    assert all(sent["caption"] == "[Source] _title_" for _, sent in bot.calls)
+    assert bot.bytes == [b"fixture-native-bytes"] * len(expected)
 
 
 @pytest.mark.parametrize("kind", ["video", "silent", "audio"])
