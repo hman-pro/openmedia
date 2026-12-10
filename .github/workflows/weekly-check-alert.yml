@@ -9,7 +9,8 @@ permissions:
   contents: read
 jobs:
   alert:
-    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion != 'cancelled'
+    # A manual re-check (gh workflow run ci.yml --ref main) can close the issue too.
+    if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event.workflow_run.event) && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -23,7 +24,8 @@ jobs:
         run: |
           set -euo pipefail
           title='Weekly release check failed'
-          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+          # Only an issue this workflow opened; anyone can open one with the same title.
+          open=$(gh issue list --state open --author app/github-actions --search "in:title \"$title\"" --json number,title \
             --jq "map(select(.title == \"$title\"))[0].number // empty")
           if [ "$CONCLUSION" = success ]; then
             if [ -n "$open" ]; then gh issue close "$open" --comment "Passed again: $RUN_URL"; fi

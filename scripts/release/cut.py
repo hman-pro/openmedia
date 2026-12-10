@@ -28,7 +28,9 @@ import time
 
 from ci_changes import release_inputs
 
-PREVIEW = re.compile(r'v(\d+)\.(\d+)\.(\d+)-preview\.(\d+)')
+# Canonical numbers only: release.yml's semver rule rejects leading zeros after the push.
+PREVIEW = re.compile(r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.(0|[1-9]\d*)')
+MAIN_EVENTS = ('push', 'schedule', 'workflow_dispatch')
 SOURCES_MAX_AGE = datetime.timedelta(days=7)
 CI = 'ci.yml'
 RELEASE = 'release.yml'
@@ -41,6 +43,22 @@ def next_version(tags):
         raise SystemExit('No preview tag found; name the version explicitly')
     major, minor, patch, number = max(previews)
     return f'v{major}.{minor}.{patch}-preview.{number + 1}'
+
+
+def version_problem(version, tags):
+    """Why `version` cannot be cut after the existing `tags`, or None."""
+    match = PREVIEW.fullmatch(version)
+    if not match:
+        return f'{version} is not a vX.Y.Z-preview.N version'
+    newest = max((tuple(int(part) for part in m.groups()) for m in map(PREVIEW.fullmatch, tags) if m), default=None)
+    if newest and tuple(int(part) for part in match.groups()) <= newest:
+        return f'{version} is not after the newest preview v{newest[0]}.{newest[1]}.{newest[2]}-preview.{newest[3]}'
+    return None
+
+
+def main_runs(runs):
+    """Runs of main's own events; a fork's pull request from its `main` reports that branch too."""
+    return [candidate for candidate in runs if candidate['event'] in MAIN_EVENTS]
 
 
 def sources_problem(conclusion, finished_at, now, changed):
@@ -106,8 +124,8 @@ def check_head_ci(head):
 def check_sources(head):
     """The newest sources job that ran on main decides; a later failure outranks an older pass."""
     runs = gh_json('run', 'list', '--workflow', CI, '--branch', 'main', '--limit', '30',
-        '--json', 'databaseId,headSha,status,url')
-    for candidate in runs:
+        '--json', 'databaseId,event,headSha,status,url')
+    for candidate in main_runs(runs):
         if candidate['status'] != 'completed':
             continue
         jobs = gh_json('run', 'view', str(candidate['databaseId']), '--json', 'jobs')['jobs']
@@ -159,9 +177,11 @@ def main(argv):
     if len(argv) > 1:
         raise SystemExit('usage: cut.py [VERSION]')
     run('git', 'fetch', '--quiet', '--tags', 'origin')
-    version = argv[0] if argv else next_version(run('git', 'tag', '--list', 'v*').split())
-    if not PREVIEW.fullmatch(version):
-        raise SystemExit(f'{version} is not a vX.Y.Z-preview.N version')
+    tags = run('git', 'tag', '--list', 'v*').split()
+    version = argv[0] if argv else next_version(tags)
+    problem = version_problem(version, tags)
+    if problem:
+        raise SystemExit(problem)
     head = check_checkout(version)
     ci_url = check_head_ci(head)
     sources = check_sources(head)

@@ -464,3 +464,25 @@ def test_schedule_always_collects_sources():
 def test_release_input_match_is_shared_by_ci_and_cut():
     import ci_changes
     assert ci_changes.release_inputs(['README.md', 'Dockerfile', 'release/x.json', 'releases.md']) == ['Dockerfile', 'release/x.json']
+
+
+@pytest.mark.parametrize(('version', 'problem'), [
+    ('v0.1.0-preview.14', None),
+    ('v0.1.0-preview.20', None),
+    # release.yml's semver rule rejects leading zeros after the permanent tags are pushed.
+    ('v0.1.0-preview.014', 'not a vX.Y.Z-preview.N'),
+    ('v00.1.0-preview.14', 'not a vX.Y.Z-preview.N'),
+    ('v0.1.0-preview.12', 'not after'),
+    ('v0.1.0-preview.13', 'not after'),
+])
+def test_cut_accepts_only_a_canonical_version_after_the_newest(version, problem):
+    import cut
+    verdict = cut.version_problem(version, ['v0.1.0-preview.13', 'v0.1.0-preview.9'])
+    assert verdict is None if problem is None else problem in verdict
+
+
+def test_cut_reads_sources_evidence_only_from_main_events():
+    # A fork's pull request from its own `main` also reports headBranch `main`.
+    import cut
+    runs = [{'event': 'pull_request'}, {'event': 'push'}, {'event': 'schedule'}, {'event': 'workflow_dispatch'}, {'event': 'pull_request_target'}]
+    assert [run['event'] for run in cut.main_runs(runs)] == ['push', 'schedule', 'workflow_dispatch']
