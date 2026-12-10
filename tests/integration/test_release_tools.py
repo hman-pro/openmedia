@@ -416,3 +416,51 @@ def test_sources_decision_runs_when_the_base_commit_is_gone(tmp_path):
     subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
     assert ci_changes.changed_paths('b'*40, 'c'*40, cwd=tmp_path) is None
     assert ci_changes.needs_sources(event='push', ref='refs/heads/topic', version='', base='b'*40, changed=None) is True
+
+
+@pytest.mark.parametrize(('tags', 'expected'), [
+    (['v0.1.0-preview.12', 'sources-v0.1.0-preview.12', 'v0.1.0-preview.9', 'v0.1.0-preview.11'], 'v0.1.0-preview.13'),
+    # Numbers compare as numbers, not text, and unrelated tags are ignored.
+    (['v0.1.0-preview.9', 'v0.1.0-preview.10', 'v0.1.0-preview.10-rc', 'latest'], 'v0.1.0-preview.11'),
+    # A newer base version starts its own count.
+    (['v0.1.0-preview.40', 'v0.2.0-preview.1'], 'v0.2.0-preview.2'),
+])
+def test_cut_picks_the_next_preview_number(tags, expected):
+    import cut
+    assert cut.next_version(tags) == expected
+
+
+def test_cut_refuses_without_any_preview_tag():
+    import cut
+    with pytest.raises(SystemExit, match='No preview tag'):
+        cut.next_version(['sources-v0.1.0-preview.3', 'v1.0.0'])
+
+
+@pytest.mark.parametrize(('conclusion', 'age_days', 'changed', 'reason'), [
+    ('success', 1, [], None),
+    ('success', 6.9, ['src/openmedia/bot.py', 'README.md'], None),
+    # The newest run that collected failed: an older pass must not outvote it.
+    ('failure', 1, [], 'ended failure'),
+    # Debian moves on: an old pass no longer proves today's sources resolve.
+    ('success', 7.1, [], 'older than 7 days'),
+    # A release input changed since the pass, so that pass says nothing about HEAD.
+    ('success', 1, ['src/openmedia/bot.py', 'uv.lock'], 'uv.lock'),
+    ('success', 1, ['.github/workflows/ci.yml'], '.github/workflows/ci.yml'),
+    ('success', 1, None, 'cannot compare'),
+])
+def test_cut_trusts_a_recent_sources_pass_only_for_unchanged_release_inputs(conclusion, age_days, changed, reason):
+    import datetime
+    import cut
+    now = datetime.datetime(2026, 12, 10, 12, tzinfo=datetime.timezone.utc)
+    verdict = cut.sources_problem(conclusion, now - datetime.timedelta(days=age_days), now, changed)
+    assert verdict is None if reason is None else reason in verdict
+
+
+def test_schedule_always_collects_sources():
+    import ci_changes
+    assert ci_changes.needs_sources(event='schedule', ref='refs/heads/main', version='', base='a'*40, changed=[]) is True
+
+
+def test_release_input_match_is_shared_by_ci_and_cut():
+    import ci_changes
+    assert ci_changes.release_inputs(['README.md', 'Dockerfile', 'release/x.json', 'releases.md']) == ['Dockerfile', 'release/x.json']

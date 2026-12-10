@@ -18,12 +18,18 @@ RELEASE_INPUTS = ('Dockerfile', 'uv.lock', 'pyproject.toml', 'release/', 'script
 def needs_sources(*, event, ref, version, base, changed):
     # Inside a reusable workflow, github.event_name is the caller's event, so a release is
     # recognized by its version input or its tag ref, never by 'workflow_call'.
-    if version or ref.startswith('refs/tags/') or event == 'workflow_dispatch':
+    # The weekly schedule exists to catch Debian moving on, so it always collects.
+    if version or ref.startswith('refs/tags/') or event in ('workflow_dispatch', 'schedule'):
         return True
     if not base or set(base) == {'0'} or changed is None:
         return True  # a new branch, or a base commit that no longer exists (force-push)
-    return any(path == entry or (entry.endswith('/') and path.startswith(entry))
-        for path in changed for entry in RELEASE_INPUTS)
+    return bool(release_inputs(changed))
+
+
+def release_inputs(changed):
+    """The changed paths that can decide the third-party components; cut.py uses it too."""
+    return [path for path in changed if any(path == entry or (entry.endswith('/') and path.startswith(entry))
+        for entry in RELEASE_INPUTS)]
 
 
 def changed_paths(base, head, *, cwd='.'):
@@ -42,7 +48,7 @@ def main():
     quick = needs_sources(changed=[], **context)
     changed = [] if quick else changed_paths(context['base'], os.environ['GITHUB_SHA'])
     run = quick or needs_sources(changed=changed, **context)
-    if quick: reason = 'release, dispatch or new branch'
+    if quick: reason = 'release, dispatch, schedule or new branch'
     elif changed is None: reason = 'base commit unavailable'
     elif run: reason = 'changed: ' + ', '.join(p for p in changed if needs_sources(changed=[p], **context))
     else: reason = 'no release input changed'

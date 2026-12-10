@@ -4,6 +4,10 @@ on:
   push:
     branches: ['**']
   workflow_dispatch:
+  # Weekly on main, sources included: Debian drift fails here, not in a release that has
+  # already spent its permanent tags. weekly-check-alert.yml turns a failure into an issue.
+  schedule:
+    - cron: '23 5 * * 1'
   workflow_call:
     inputs:
       version:
