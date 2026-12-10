@@ -603,8 +603,18 @@ def test_youtube_music_without_small_jpeg_has_no_cover(thumbnails) -> None:
     assert normalize_info(info, max_file_bytes=50_000_000, source_route=music_route()).metadata.cover_url is None
 
 
-def test_ordinary_youtube_and_soundcloud_have_no_cover_url() -> None:
-    assert normalize_info(load("youtube-music.json"), max_file_bytes=50_000_000).metadata.cover_url is None
+def test_ordinary_youtube_has_the_small_jpeg_cover_url() -> None:
+    # Audio only from an ordinary video plays in the music player too (2026-12-10 design).
+    metadata = normalize_info(load("youtube-music.json"), max_file_bytes=50_000_000).metadata
+    assert metadata.media_kind == "video"
+    assert metadata.cover_url == "https://i.ytimg.example.invalid/vi/fixtureYT01/mqdefault.jpg"
+
+
+def test_ordinary_youtube_without_thumbnails_has_no_cover_url() -> None:
+    assert normalize_info(load("youtube-video.json"), max_file_bytes=50_000_000).metadata.cover_url is None
+
+
+def test_soundcloud_has_no_cover_url() -> None:
     soundcloud = normalize_info(load("soundcloud-hls-aac.json"), max_file_bytes=50_000_000, source_route=soundcloud_route())
     assert soundcloud.metadata.cover_url is None
 

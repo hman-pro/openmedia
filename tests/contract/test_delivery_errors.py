@@ -11,14 +11,14 @@ from openmedia.models import DownloadRequest, FormatOption, MediaMetadata
 from openmedia.sources import DownloadResult
 
 # Each kind maps to the Telegram method that must carry it (contracts/telegram-bot.md
-# "Delivery method"): both video choices play inline, audio stays a native document.
+# "Delivery method"): both video choices play inline, M4A/MP3 audio plays in the music player.
 KINDS = {
     "video": dict(media_type="video", extension="mp4", mime_type="video/mp4", includes_audio=True),
     "silent": dict(media_type="video", extension="mp4", mime_type="video/mp4", includes_audio=False),
     "audio": dict(media_type="audio", extension="m4a", mime_type="audio/mp4", includes_audio=None),
 }
-METHOD = {"video": "send_video", "silent": "send_video", "audio": "send_document"}
-FILE_ARG = {"send_video": "video", "send_document": "document"}
+METHOD = {"video": "send_video", "silent": "send_video", "audio": "send_audio"}
+FILE_ARG = {"send_video": "video", "send_document": "document", "send_audio": "audio"}
 
 
 def selected_request(
@@ -90,7 +90,7 @@ class Bot:
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, BaseException):
             raise outcome
-        attributes = {"message_id": outcome, "video": None, "animation": None, "document": None}
+        attributes = {"message_id": outcome, "video": None, "animation": None, "document": None, "audio": None}
         attributes[self.carrier] = object()
         return type("Message", (), attributes)()
 
@@ -99,6 +99,9 @@ class Bot:
 
     async def send_document(self, **kwargs):
         return await self._send("send_document", kwargs)
+
+    async def send_audio(self, **kwargs):
+        return await self._send("send_audio", kwargs)
 
 
 async def deliver(bot: Bot, tmp_path: Path, kind: str = "video", **kwargs):
@@ -172,12 +175,12 @@ async def test_measured_video_metadata_wins_over_source_listing(tmp_path: Path) 
     assert (kwargs["width"], kwargs["height"], kwargs["duration"]) == (720, 1280, 30)
 
 
-async def test_audio_uses_send_document(tmp_path: Path) -> None:
-    bot = Bot(55, carrier="document")
+async def test_m4a_audio_uses_send_audio(tmp_path: Path) -> None:
+    bot = Bot(55, carrier="audio")
     result = await deliver(bot, tmp_path, "audio", duration_seconds=12)
     assert result.status == "confirmed"
     assert result.message_id == 55
-    assert [method for method, _ in bot.calls] == ["send_document"]
+    assert [method for method, _ in bot.calls] == ["send_audio"]
     assert "supports_streaming" not in bot.calls[0][1]
     assert bot.bytes == [b"fixture-native-bytes"]
 
@@ -198,14 +201,16 @@ async def test_send_video_confirmed_whatever_message_type_telegram_returns(carri
     [(BadRequest("rejected"), "telegram_rejected"), (Forbidden("blocked"), "blocked")],
 )
 async def test_definite_rejections_are_failed(kind, error, category, tmp_path: Path) -> None:
-    bot = Bot(error)
+    # A rejected sendAudio is retried once as a document (2026-12-10 design); a block is not.
+    fallback = kind == "audio" and category == "telegram_rejected"
+    bot = Bot(error, error) if fallback else Bot(error)
     result = await deliver(bot, tmp_path, kind, title="[Source] _title_")
     assert result.status == "failed"
     assert result.error_category == category
-    assert len(bot.calls) == 1
-    assert bot.calls[0][0] == METHOD[kind]
-    assert bot.calls[0][1]["caption"] == "[Source] _title_"
-    assert bot.bytes == [b"fixture-native-bytes"]
+    expected = [METHOD[kind], "send_document"] if fallback else [METHOD[kind]]
+    assert [method for method, _ in bot.calls] == expected
+    assert all(sent["caption"] == "[Source] _title_" for _, sent in bot.calls)
+    assert bot.bytes == [b"fixture-native-bytes"] * len(expected)
 
 
 @pytest.mark.parametrize("kind", ["video", "silent", "audio"])
@@ -285,7 +290,7 @@ async def test_changed_format_or_size_is_rejected_before_send(tmp_path: Path) ->
 async def test_imperfect_titles_are_upload_labels_only(
     kind, title, include_metadata, caption, stem, tmp_path: Path,
 ) -> None:
-    bot = Bot(77, carrier="video" if kind == "video" else "document")
+    bot = Bot(77, carrier="video" if kind == "video" else "audio")
     result = await deliver(bot, tmp_path, kind, title=title, include_metadata=include_metadata)
     assert result.status == "confirmed"
     assert result.actual_bytes == len(b"fixture-native-bytes")

@@ -318,7 +318,7 @@ def normalize_info(info: Mapping[str, Any], *, max_file_bytes: int, source_route
         duration_seconds=float(duration) if duration is not None else None,
         thumbnail_url=_soundcloud_cover(info) if soundcloud else _text(info.get("thumbnail")),
         media_kind=MediaKind.AUDIO if music else MediaKind.VIDEO,
-        cover_url=_small_jpeg_cover(info) if music and platform == "youtube" else None,
+        cover_url=_small_jpeg_cover(info) if platform == "youtube" else None,
     )
 
     formats_value = info.get("formats")

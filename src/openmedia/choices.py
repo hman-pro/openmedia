@@ -69,7 +69,10 @@ def choose(options: Sequence[FormatOption], *, media_kind: MediaKind | str, max_
     missing: dict[ChoiceKind, str] = {}
     for kind in _BUTTON_KINDS:
         of_kind = [option for option in options if option.media_type != "image" and kind_of(option) == kind]
-        picked = _pick_audio(of_kind, max_file_bytes) if kind is ChoiceKind.AUDIO else _pick_video(of_kind, kind, max_file_bytes)
+        if kind is ChoiceKind.AUDIO:
+            picked = _pick_player_audio(of_kind, max_file_bytes)
+        else:
+            picked = _pick_video(of_kind, kind, max_file_bytes)
         if picked is not None:
             kept.append(picked)
         else:
@@ -148,9 +151,18 @@ def _pick_video(of_kind: Sequence[FormatOption], kind: ChoiceKind, max_file_byte
 
 
 def _mobile_audio(option: FormatOption) -> bool:
-    """Prefer native AAC in an MP4-family container for music downloads."""
+    """Native AAC in an MP4-family container, which Telegram's music player plays."""
     reference = option.transport_ref if isinstance(option.transport_ref, Mapping) else {}
     return option.extension in {"m4a", "mp4"} and codec_family(str(reference.get("acodec") or "")) == "aac"
+
+
+def _pick_player_audio(of_kind: Sequence[FormatOption], max_file_bytes: int) -> FormatOption | None:
+    """Ordinary `Audio only`: AAC M4A when one fits (Telegram's music player plays it), else the
+    best fitting audio. Sizes are filtered over all audio first, so an unknown-size AAC never
+    beats a known size that fits. The music route keeps its own 005 rule above.
+    """
+    fitting = _size_filter([option for option in of_kind if _selectable(option)], max_file_bytes)
+    return _best([option for option in fitting if _mobile_audio(option)], _tie_key) or _best(fitting, _tie_key)
 
 
 def _pick_audio(of_kind: Sequence[FormatOption], max_file_bytes: int) -> FormatOption | None:

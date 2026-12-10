@@ -5,7 +5,7 @@ Extends the delivery surfaces in features 001, 003, and 005.
 | Selected media | Existing delivery | Added labels |
 |---|---|---|
 | Video / silent video | send_video with existing streaming and measured hints | Plain caption and title-derived filename |
-| Audio / YouTube Music | send_document | Plain caption and title-derived filename |
+| Audio / YouTube Music | send_audio for M4A/MP3 (since 2026-12-08 for music, 2026-12-10 for every route; one send_document retry on a rejection), send_document otherwise | Plain caption and title-derived filename |
 | Picture | send_document, unchanged bytes | Plain caption and title-derived filename |
 
 ## Title rules

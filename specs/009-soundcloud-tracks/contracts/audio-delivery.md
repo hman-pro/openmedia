@@ -14,22 +14,26 @@ This contract extends the 001/003 Telegram contracts and feature 006 titles.
 
 Amended 2026-12-08 ([design](../../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md)): YouTube Music M4A/MP3 joined this path.
 
+Amended again 2026-12-10 ([design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md)): the rule keys on the selected option, not the route.
+
 | Condition | Telegram method |
 |---|---|
-| music route (`metadata.media_kind == audio`: SoundCloud or YouTube Music), the selected option is `audio`, and the file is `.m4a` or `.mp3` | `send_audio` |
-| other music-route audio (e.g. YouTube Music WebM/Opus fallback) | `send_document` |
+| the selected option is `audio` and the file is `.m4a` or `.mp3` (any route: SoundCloud, YouTube Music, ordinary YouTube, Instagram, …) | `send_audio` |
+| other audio (e.g. WebM/Opus) | `send_document` |
+| `send_audio` rejected with `BadRequest` (definite, nothing posted) | one `send_document` retry with the same bytes, inside the same deadline |
 | video or silent video (unchanged) | `send_video` |
 | everything else (unchanged) | `send_document` |
 
 `send_audio` parameters:
 - `audio`: the downloaded file, unchanged.
 - `caption`, `filename`, `parse_mode=None`, timeouts: the same as other methods.
-- `title`: the source title, when present.
+- `title`: the first non-blank line of the source title or caption, at most 128 characters
+  (cut with `…`), when present.
 - `performer`: `metadata.creator`, when present (YouTube Music: credited artists first).
 - `duration`: whole seconds, the measured duration first.
 - `thumbnail`: the request's `cover.jpg` if it passes the cover check, else its
   `thumbnail.jpg` if that passes. No thumbnail otherwise. `cover.jpg` is fetched during
-  inspection from `MediaMetadata.cover_url` (YouTube Music only; JPEG responses only).
+  inspection from `MediaMetadata.cover_url` (every YouTube page since 2026-12-10; JPEG responses only).
 
 Cover check, pure Python, read-only:
 - the file is a regular file inside the owned request directory;

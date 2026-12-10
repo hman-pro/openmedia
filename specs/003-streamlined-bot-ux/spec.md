@@ -31,6 +31,8 @@ modes, limits, deadlines, busy/expiry rules, and failure meanings from 001 remai
   phone-playable version above 720p that fits the delivery limit.
 - Q: Which audio does "Audio only" send when the source offers several? → A: The
   highest-quality audio the source provides, whatever its format, within the delivery limit.
+  (Amended 2026-12-10 by `docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`: AAC M4A that fits is now preferred so it plays in Telegram's music player; other audio
+  only when none fits.)
 - Q: Does progress appear on the preview card or in its own message? → A: On the card. The
   initial "Checking link…" message is replaced by the card, whose caption then carries the
   progress; the chat ends with the card and the delivered file.
@@ -147,7 +149,8 @@ that its text changes through the stages, and that it ends showing the outcome.
 - A user taps a button on an expired or replaced preview: the existing 001 rule applies
   (send the link again).
 - The highest-quality audio is in a format some phones' default players cannot open: it is
-  still sent, as a file (FR-005a, FR-009).
+  still sent, as a file (FR-005a, FR-009). (Amended 2026-12-10 by `docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`: M4A/MP3 now go with `sendAudio`;
+  a rejected `sendAudio` is retried once as a file.)
 - A LinkedIn video with only a combined file: usually only "Video" is available, so it is
   sent without a tap (FR-002a).
 - A multi-image post: out of scope, as in 001 (only one finished media item is supported).
@@ -183,7 +186,8 @@ that its text changes through the stages, and that it ends showing the outcome.
   combined file to create them; when absent, they are omitted per FR-007.
 - **FR-005a**: "Audio only" MUST deliver the highest-quality audio version the source
   provides that fits the delivery limit, regardless of format. The phone-playable rule of
-  FR-004 does not apply to audio.
+  FR-004 does not apply to audio. (Amended 2026-12-10 by `docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`: prefer AAC in M4A that fits, else the highest-quality
+  fitting audio; known sizes are preferred over unknown before that preference.)
 - **FR-006**: The bot MUST select, for each choice, the single best source version that
   meets FR-004 (video choices) or FR-005a ("Audio only"). The user never chooses quality.
 - **FR-007**: A choice that cannot be produced within the delivery limit MUST be omitted,
