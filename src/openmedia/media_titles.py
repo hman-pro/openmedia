@@ -73,16 +73,22 @@ def _safe_stem(title: str) -> str:
 
 
 
-def _shorten(text: str, *, byte_limit: int | None = None, trim_stem: bool = False) -> str:
+def shorten(text: str, limit: int) -> str:
+    """At most ``limit`` code points, cut between whole graphemes and ended with an ellipsis."""
+    return _shorten(text, limit=limit)
+
+
+def _shorten(text: str, *, byte_limit: int | None = None, trim_stem: bool = False,
+             limit: int = TITLE_CODE_POINT_LIMIT) -> str:
     """Keep a whole-grapheme prefix within the independent label budgets."""
-    if len(text) <= TITLE_CODE_POINT_LIMIT and (
+    if len(text) <= limit and (
         byte_limit is None or len(text.encode("utf-8")) <= byte_limit
     ):
         return text
 
     # A terminal ellipsis costs one code point and three UTF-8 bytes. Iterate
     # clusters rather than materializing all matches, and never normalize Unicode.
-    point_budget = TITLE_CODE_POINT_LIMIT - 1
+    point_budget = limit - 1
     byte_budget = None if byte_limit is None else byte_limit - 3
     points = 0
     encoded_bytes = 0

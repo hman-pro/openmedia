@@ -111,6 +111,8 @@ A fresh reviewer found no arrival regression. Applied:
   AAC never beats a known-size option that fits. The music route keeps its 005 rule.
 - Stale statements in 003 `spec.md`/`research.md` and the 006 contract amended.
 
-Deferred minors: AAC in an `.mp4` audio file is preferred but goes as a document (no current
-source emits one); `_player_title` cuts by code point, not grapheme, and also applies to the
-music route (titles over 128 characters or several lines).
+Deferred minors (both resolved 2026-12-11): AAC in an audio-only `.mp4` file is preferred but
+went as a document (no current source emits one); it now goes with `send_audio`, and a
+`BadRequest` still falls back to one `send_document`. `_player_title` cut by code point; it now
+cuts between whole graphemes, with the same helper as the 006 labels. It also applies to the music
+route (titles over 128 characters or several lines).

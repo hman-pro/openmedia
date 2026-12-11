@@ -82,7 +82,7 @@ On a video card the status is the last line of the caption, below the title and 
 | Choice | Telegram method | Notes |
 |---|---|---|
 | Video, Video (no sound) | `sendVideo`, `supports_streaming=true`, width/height/duration measured from the delivered file (ffprobe), else from the source listing, omitted when neither knows | File is MP4/H.264 (+AAC); see research R7 gate |
-| Audio only | `sendAudio` for `.m4a`/`.mp3` (title = first caption line ≤ 128 chars, performer, duration, optional cover); `sendDocument` otherwise | Native bytes, any adapter-accepted format. Amended 2026-12-10, [design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md) |
+| Audio only | `sendAudio` for `.m4a`/`.mp3` and AAC `.mp4` (title = first caption line ≤ 128 chars cut between whole graphemes, performer, duration, optional cover); `sendDocument` otherwise | Native bytes, any adapter-accepted format. Amended 2026-12-10, [design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md); AAC `.mp4` and grapheme cut 2026-12-11 |
 | Picture | `sendDocument` | Never `sendPhoto`: that recompresses |
 
 The 001 rules on ambiguous uploads, `RetryAfter` retries within the deadline, blocked bots,

@@ -14,7 +14,8 @@ from typing import Any
 
 from telegram.error import BadRequest, Forbidden, NetworkError, RetryAfter, TelegramError, TimedOut
 
-from openmedia.media_titles import DeliveryLabels, derive_media_titles
+from openmedia.choices import mobile_aac
+from openmedia.media_titles import DeliveryLabels, derive_media_titles, shorten
 from openmedia.models import DeliveryResult, DownloadRequest, FormatOption, MediaType
 from openmedia.network import FileBoundaryError, ResponseTooLarge, validate_owned_file
 from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, COVER_FILE, DownloadResult
@@ -25,7 +26,8 @@ from openmedia.sources import AUDIO_COVER_MAX_BYTES, AUDIO_COVER_MAX_SIDE, COVER
 COVER_MAX_BYTES = AUDIO_COVER_MAX_BYTES
 COVER_MAX_SIDE = AUDIO_COVER_MAX_SIDE
 COVER_NAME = "thumbnail.jpg"
-# Telegram's sendAudio plays MP3 and M4A; other audio (e.g. WebM/Opus) stays a document.
+# Telegram's sendAudio plays MP3 and M4A, and AAC in an audio-only MP4 is the same container;
+# other audio (e.g. WebM/Opus) stays a document.
 PLAYER_EXTENSIONS = frozenset({"m4a", "mp3"})
 # Start-of-frame markers carry the dimensions; C4 (DHT), C8 (JPG) and CC (DAC) share the range.
 _SOF_MARKERS = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
@@ -62,15 +64,20 @@ PLAYER_TITLE_MAX_CHARS = 128
 
 
 def _player_audio(selected: FormatOption, downloaded: DownloadResult) -> bool:
-    return selected.media_type == MediaType.AUDIO and downloaded.extension.lower() in PLAYER_EXTENSIONS
+    extension = downloaded.extension.lower()
+    return selected.media_type == MediaType.AUDIO and (
+        extension in PLAYER_EXTENSIONS or (extension == selected.extension and mobile_aac(selected)))
 
 
 def _player_title(text: str | None) -> str | None:
-    """The first non-blank line, at most 128 characters: a whole Instagram caption is no title."""
+    """The first non-blank line, at most 128 characters cut between whole graphemes.
+
+    A whole Instagram caption is no title.
+    """
     for line in (text or "").splitlines():
         line = line.strip()
         if line:
-            return line if len(line) <= PLAYER_TITLE_MAX_CHARS else line[:PLAYER_TITLE_MAX_CHARS - 1] + "\u2026"
+            return shorten(line, PLAYER_TITLE_MAX_CHARS)
     return None
 
 
