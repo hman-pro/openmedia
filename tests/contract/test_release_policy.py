@@ -450,3 +450,141 @@ def test_same_bytes_under_wrong_authenticated_artifact_name_are_rejected():
     result[0]['verificationResult']['statement']['subject'][0]['name'] = 'other-image'
     with pytest.raises(release.ReleaseError, match='artifact subject'):
         release.check_verified_attestations(result, release.default_policy(), 'v0.1.0-preview.1', 'a'*40, 'a'*64, release.IMAGE)
+
+
+def github_error(status, command=('gh', 'api')):
+    import subprocess
+    return subprocess.CalledProcessError(1, list(command), stderr=f'gh: Service Unavailable (HTTP {status})\n')
+
+
+def scripted_run(monkeypatch, outcomes):
+    """Fake run: each call pops the next outcome; an exception is raised, anything else returned."""
+    import publish
+    calls, sleeps = [], []
+    def run(command, **kwargs):
+        calls.append(command)
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception): raise outcome
+        return outcome
+    monkeypatch.setattr(publish, 'run', run)
+    monkeypatch.setattr(publish, 'sleep', sleeps.append)
+    return calls, sleeps
+
+
+def test_github_reads_retry_transient_server_errors(monkeypatch):
+    import publish
+    calls, sleeps = scripted_run(monkeypatch, [github_error(503), github_error(502), '{"ok": true}'])
+    assert publish.api('repos/x') == {'ok': True}
+    assert len(calls) == 3 and sleeps == [5, 15]
+
+
+@pytest.mark.parametrize('status', [403, 404, 422])
+def test_github_client_errors_are_not_retried(monkeypatch, status):
+    import subprocess
+    import publish
+    calls, sleeps = scripted_run(monkeypatch, [github_error(status)])
+    with pytest.raises(subprocess.CalledProcessError): publish.api('repos/x')
+    assert len(calls) == 1 and sleeps == []
+
+
+def test_github_retries_stop_after_four_attempts(monkeypatch):
+    import subprocess
+    import publish
+    calls, sleeps = scripted_run(monkeypatch, [github_error(503)] * 4)
+    with pytest.raises(subprocess.CalledProcessError): publish.api('repos/x')
+    assert len(calls) == 4 and sleeps == [5, 15, 45]
+
+
+def test_upload_retry_replaces_only_this_runs_partial_upload(monkeypatch):
+    import publish
+    calls, _ = scripted_run(monkeypatch, [github_error(503, ['gh', 'release', 'upload']), ''])
+    publish.upload('sources-v0.1.0-preview.3', ['a.json'])
+    assert '--clobber' not in calls[0] and '--clobber' in calls[1]
+    assert calls[1][-1] == 'a.json'
+
+
+@pytest.mark.parametrize('applied', [True, False])
+def test_publish_rechecks_github_before_repeating(monkeypatch, applied):
+    import publish
+    calls, _ = scripted_run(monkeypatch, [github_error(503, ['gh', 'release', 'edit']), ''])
+    monkeypatch.setattr(publish, 'get_release', lambda tag: {'draft': not applied})
+    publish.publish_draft('sources-v0.1.0-preview.3')
+    edits = [c for c in calls if c[:3] == ['gh', 'release', 'edit']]
+    assert len(edits) == (1 if applied else 2)
+    assert all('--draft=false' in c for c in edits)
+
+
+@pytest.mark.parametrize('created', [True, False])
+def test_create_draft_rechecks_github_before_repeating(monkeypatch, tmp_path, created):
+    import publish
+    calls, _ = scripted_run(monkeypatch, [github_error(503, ['gh', 'release', 'create']), ''])
+    lookups = iter([None, {'draft': True, 'assets': []} if created else None, {'draft': True, 'assets': []}])
+    monkeypatch.setattr(publish, 'get_release', lambda tag: next(lookups))
+    assert publish.create_draft('sources-v0.1.0-preview.3', 'a'*40, tmp_path, 'title') == {'draft': True, 'assets': []}
+    assert len(calls) == (1 if created else 2)
+
+
+def test_failure_message_names_the_cause_and_the_next_step(monkeypatch):
+    import subprocess
+    import publish
+    monkeypatch.setenv('GH_TOKEN', 'ghs_sentinelsecret')
+    def fail(directory):
+        raise subprocess.CalledProcessError(1, ['gh', 'release', 'edit', 'sources-v0.1.0-preview.3', '--draft=false'],
+            stderr='noise\nHTTP 503: Service Unavailable ghs_sentinelsecret\n')
+    monkeypatch.setattr(publish, 'stage_sources', fail)
+    monkeypatch.setattr(sys, 'argv', ['publish.py', 'stage-sources', '--directory', 'materials'])
+    with pytest.raises(SystemExit) as raised: publish.main()
+    message = str(raised.value.code)
+    assert 'Release stage failed: stage-sources' in message
+    assert 'gh release edit' in message and 'HTTP 503: Service Unavailable' in message
+    assert 'ghs_sentinelsecret' not in message
+    assert 'python3 scripts/release/cut.py' in message
+
+
+def test_failure_message_carries_release_errors(monkeypatch):
+    import publish
+    def fail(directory): raise release.ReleaseError('Existing populated source draft requires a new version')
+    monkeypatch.setattr(publish, 'promote', fail)
+    monkeypatch.setattr(sys, 'argv', ['publish.py', 'promote', '--directory', 'checked'])
+    with pytest.raises(SystemExit) as raised: publish.main()
+    assert 'Existing populated source draft requires a new version' in str(raised.value.code)
+
+
+def test_failure_message_decodes_byte_error_output(monkeypatch):
+    import subprocess
+    import publish
+    def fail(directory):
+        raise subprocess.CalledProcessError(1, ['regctl', 'manifest', 'get', 'x'], stderr=b'registry: HTTP 503\n')
+    monkeypatch.setattr(publish, 'promote', fail)
+    monkeypatch.setattr(sys, 'argv', ['publish.py', 'promote', '--directory', 'checked'])
+    with pytest.raises(SystemExit) as raised: publish.main()
+    message = str(raised.value.code)
+    assert 'regctl manifest get exited 1: registry: HTTP 503' in message and 'cut.py' in message
+
+
+@pytest.mark.parametrize('stderr', ['HTTP 503: Service Unavailable (https://uploads.github.com/x)', 'gh: HTTP 504',
+    'read tcp: connection reset by peer', 'dial tcp: i/o timeout', 'Post "https://uploads.github.com/x": EOF',
+    'unexpected EOF', 'net/http: TLS handshake timeout', 'context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
+    'http2: server sent GOAWAY and closed the connection'])
+def test_transient_github_failure_forms_are_retried(monkeypatch, stderr):
+    import subprocess
+    import publish
+    calls, sleeps = scripted_run(monkeypatch, [subprocess.CalledProcessError(1, ['gh', 'api'], stderr=stderr), '{}'])
+    assert publish.api('repos/x') == {} and sleeps == [5]
+
+
+def test_permanent_failure_skips_the_recheck(monkeypatch):
+    import subprocess
+    import publish
+    scripted_run(monkeypatch, [github_error(422, ['gh', 'release', 'edit'])])
+    monkeypatch.setattr(publish, 'get_release', lambda tag: pytest.fail('rechecked after a permanent failure'))
+    with pytest.raises(subprocess.CalledProcessError): publish.publish_draft('sources-v0.1.0-preview.3')
+
+
+def test_failed_recheck_stops_the_stage(monkeypatch):
+    import publish
+    calls, _ = scripted_run(monkeypatch, [github_error(503, ['gh', 'release', 'edit']), ''])
+    def lookup(tag): raise release.ReleaseError('Could not establish release state')
+    monkeypatch.setattr(publish, 'get_release', lookup)
+    with pytest.raises(release.ReleaseError): publish.publish_draft('sources-v0.1.0-preview.3')
+    assert len(calls) == 1
