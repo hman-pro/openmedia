@@ -43,7 +43,7 @@ silently upgrade, downgrade, or choose video. Existing deadlines include refresh
 
 Test the worker metadata/error envelope round trip for AUDIO and new errors. Audio files
 keep their original native extensions and bytes. (Amended 2026-12-08, [design](../../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md):
-M4A/MP3 music audio is sent with `send_audio`, other music audio with `send_document`.
+M4A/MP3 (and, since 2026-12-11, AAC MP4) music audio is sent with `send_audio`, other music audio with `send_document`.
 On the YouTube music route, normalization also sets `MediaMetadata.cover_url` to the largest
 listed `.jpg` thumbnail whose sides are both 1..320 px, and `creator` prefers yt-dlp's
 `artists`, then `artist`, then the uploader chain. Since 2026-12-10 every YouTube page, music

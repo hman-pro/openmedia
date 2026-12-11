@@ -31,7 +31,7 @@ rewrites it for every session in this checkout.
 Read `specs/005-youtube-music-download/tasks.md` and its contracts when changing music
 recognition, audio ranking, card status, failures or refresh. Music watch routes retain
 `music.youtube.com` identity and AUDIO through workers/refresh; only native audio options
-are ranked and one is sent automatically: M4A/MP3 with `send_audio` (artist-first
+are ranked and one is sent automatically: M4A/MP3 or AAC MP4 with `send_audio` (artist-first
 performer, ≤ 320 px JPEG `cover.jpg` from `cover_url`), anything else as a document
 (see `docs/superpowers/specs/2026-12-08-youtube-music-player-design.md`). Music prefers eligible native
 AAC in M4A/MP4, then falls back to all native audio; since 2026-12-10 every `Audio only` choice
