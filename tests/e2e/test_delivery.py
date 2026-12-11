@@ -17,7 +17,7 @@ pytestmark = E2E
 
 # case ID, button to tap (empty = automatic), message kind, MIME type
 DELIVERIES = [
-    ("youtube-video", ("Audio only",), "document", "audio/mp4"),
+    ("youtube-video", ("Audio only",), "audio", "audio/mp4"),  # M4A plays in the music player
     ("linkedin-video", (), "video", "video/mp4"),
     ("linkedin-image", (), "document", "image/jpeg"),
     ("instagram-video", (), "video", "video/mp4"),
