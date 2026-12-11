@@ -31,6 +31,7 @@ from tests.e2e import keychain
 TARGET_ENV_VAR = "OPENMEDIA_E2E_TARGET"
 MANIFEST_ENV_VAR = "OPENMEDIA_LIVE_MANIFEST"
 SLOW_ENV_VAR = "OPENMEDIA_E2E_SLOW"
+DELIVERY_ENV_VAR = "OPENMEDIA_E2E_DELIVERY"
 
 
 @pytest.fixture(scope="session")
@@ -57,6 +58,15 @@ def case(cases: dict[str, str]):
 def slow() -> None:
     if os.environ.get(SLOW_ENV_VAR) != "1":
         pytest.skip(f"slow case; set {SLOW_ENV_VAR}=1 to run it")
+
+
+@pytest.fixture(scope="session")
+def delivery() -> str:
+    """The target bot's delivery mode (011), which Telegram does not reveal: hosted or local."""
+    mode = os.environ.get(DELIVERY_ENV_VAR)
+    if mode not in ("hosted", "local"):
+        pytest.skip(f"cap-dependent case; set {DELIVERY_ENV_VAR}=hosted or local for the target bot")
+    return mode
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")

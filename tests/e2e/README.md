@@ -47,6 +47,11 @@ OPENMEDIA_E2E_SLOW=1 uv run --group e2e pytest -m e2e -k expiry   # adds the 15-
 OPENMEDIA_E2E_TARGET=prod uv run --group e2e pytest -m e2e        # the deployed bot instead
 ```
 
+Set `OPENMEDIA_E2E_DELIVERY=hosted` or `local` to the target bot's delivery mode (feature 011);
+Telegram does not reveal it, and the `youtube-all-over-limit` case skips without it. Hosted mode
+must refuse that video; local mode's 512 MiB cap must offer a card for it. Production runs in
+local mode since 2026-12-10.
+
 Start `scripts/dev.sh` first: its exact `uv sync --group dev` removes the e2e group from
 the project environment, and `uv run --group e2e` adds it back without disturbing the bot.
 
@@ -67,7 +72,7 @@ would fail it). Entries need only `case_id` and `url`:
 |---|---|
 | `youtube-title-slash` | A short YouTube video whose title contains `/` (stem under 60 characters) |
 | `youtube-title-emoji` | A short YouTube video whose title contains emoji |
-| `youtube-all-over-limit` | A YouTube video whose every choice exceeds 50 MB (for example a 10-hour recording) |
+| `youtube-all-over-limit` | A YouTube video whose every choice exceeds 50 MB (for example a 10-hour recording); in local mode some choices fit under 512 MiB |
 
 `youtube-music-context` must carry a `list=` parameter; the collection-refusal case is built
 from it.

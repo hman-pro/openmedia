@@ -22,9 +22,14 @@ async def test_two_links_in_one_message_get_one_link_guidance(chat, case):
     assert result.final_text == ONE_LINK_GUIDANCE and not result.files
 
 
-async def test_media_with_every_choice_over_the_limit_is_refused(chat, case):
+async def test_media_over_the_hosted_limit_is_refused_hosted_and_offered_local(chat, case, delivery):
+    # Every choice exceeds 50 MB; local mode's 512 MiB cap (011) lets some of them through.
     result = await chat.exchange(case("youtube-all-over-limit"), tap=False)
-    assert not result.files and not result.buttons
+    assert not result.files
+    if delivery == "local":
+        assert result.buttons, result.final_text
+        return
+    assert not result.buttons
     expected = failure_message(ErrorCategory.TOO_LARGE, stage="checking")
     assert result.final_text == f"The checking stage failed. {expected}"
 

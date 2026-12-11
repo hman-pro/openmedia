@@ -113,7 +113,7 @@ with the other `[P]` tasks of the same phase. One commit per phase: `feat(011): 
   (`spec.md` clarification/FR-008/FR-010, `contracts/updater-cli.md`) with pointers to 011;
   CLAUDE.md "Local Bot API server (011)" section and the delivery-cap bullet; `validation.md` with
   controlled results and the operator-run checks still open.
-- [ ] T019 Full suite, ruff/pyright if configured, fresh whole-branch review, fixes, push, PR,
+- [X] T019 Full suite, ruff/pyright if configured, fresh whole-branch review, fixes, push, PR,
   CI watch.
 
 ## Dependencies
