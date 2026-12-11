@@ -51,11 +51,13 @@ class AudioBot:
 
 def audio_request(tmp_path: Path, *, platform: str = "soundcloud", title: str | None = "Mezzo Valzer",
         creator: str | None = "Example Artist", measured: float | None = 180.13, format_id: str = "hls_aac_160k",
-        extension: str = "m4a", mime_type: str = "audio/mp4") -> tuple[DownloadRequest, DownloadResult]:
+        extension: str = "m4a", mime_type: str = "audio/mp4",
+        acodec: str | None = None) -> tuple[DownloadRequest, DownloadResult]:
     canonical = ("https://soundcloud.com/example-artist/example-track" if platform == "soundcloud"
         else "https://music.youtube.com/watch?v=abcDEF12345")
     media_id = "example-artist/example-track" if platform == "soundcloud" else "abcDEF12345"
-    option = FormatOption(0, "yt_dlp", format_id, "audio", extension, mime_type, bitrate=160)
+    option = FormatOption(0, "yt_dlp", format_id, "audio", extension, mime_type, bitrate=160,
+        transport_ref={"acodec": acodec} if acodec else None)
     request = DownloadRequest(request_id="0123456789abcdef0123456789abcdef", user_id=1, chat_id=2,
         source_url=canonical, platform=platform, media_id=media_id, state="sending", options=(option,),
         selected_option_id=0, work_directory=tmp_path)
@@ -203,6 +205,30 @@ async def test_other_audio_errors_never_fall_back(tmp_path, error):
     bot = AudioBot(error)
     await deliver(bot, request, result, tmp_path)
     assert [method for method, _ in bot.calls] == ["send_audio"]
+
+
+@pytest.mark.parametrize(("acodec", "method"), [
+    ("mp4a.40.2", "send_audio"),
+    ("opus", "send_document"),
+    (None, "send_document"),
+])
+async def test_audio_only_mp4_plays_only_when_it_is_aac(tmp_path, acodec, method):
+    request, result = audio_request(tmp_path, platform="youtube", format_id="dash-audio", extension="mp4",
+        acodec=acodec)
+    ordinary_video(request)
+    bot = AudioBot()
+    await deliver(bot, request, result, tmp_path)
+    assert [name for name, _ in bot.calls] == [method]
+    assert bot.bytes == [result.path.read_bytes()]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("x" * 126 + "e\u0301e\u0301", "x" * 126 + "\u2026"),
+    ("x" * 124 + "\U0001f469\u200d\U0001f469\u200d\U0001f467", "x" * 124 + "\u2026"),
+    ("x" * 122 + "\U0001f469\u200d\U0001f469\u200d\U0001f467" + "yy", "x" * 122 + "\U0001f469\u200d\U0001f469\u200d\U0001f467" + "\u2026"),
+])
+def test_player_title_never_splits_a_character(text, expected):
+    assert _player_title(text) == expected
 
 
 @pytest.mark.parametrize(("text", "expected"), [

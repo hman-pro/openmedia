@@ -35,8 +35,8 @@ are ranked and one is sent automatically: M4A/MP3 with `send_audio` (artist-firs
 performer, ≤ 320 px JPEG `cover.jpg` from `cover_url`), anything else as a document
 (see `docs/superpowers/specs/2026-12-08-youtube-music-player-design.md`). Music prefers eligible native
 AAC in M4A/MP4, then falls back to all native audio; since 2026-12-10 every `Audio only` choice
-does the same, and any M4A/MP3 audio choice on any route is sent with `send_audio` (title = first
-caption line ≤ 128 chars), every YouTube page carrying the small JPEG `cover_url`
+does the same, and any M4A/MP3 (or AAC audio-only MP4) choice on any route is sent with
+`send_audio` (title = first caption line ≤ 128 chars, cut between whole graphemes), every YouTube page carrying the small JPEG `cover_url`
 (`docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`).
 Context never expands or truncates a track. Collection-only links are `music_collection`; missing native audio is
 `no_native_audio`. Music uses `Audio only — downloading…`, including when multiple

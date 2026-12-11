@@ -14,12 +14,14 @@ This contract extends the 001/003 Telegram contracts and feature 006 titles.
 
 Amended 2026-12-08 ([design](../../../docs/superpowers/specs/2026-12-08-youtube-music-player-design.md)): YouTube Music M4A/MP3 joined this path.
 
-Amended again 2026-12-10 ([design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md)): the rule keys on the selected option, not the route.
+Amended again 2026-12-10 ([design](../../../docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md)): the rule keys on the selected option, not the route. Amended 2026-12-11: AAC in an audio-only
+`.mp4` (the M4A container under another name) joins it; the player title is cut between whole
+graphemes.
 
 | Condition | Telegram method |
 |---|---|
-| the selected option is `audio` and the file is `.m4a` or `.mp3` (any route: SoundCloud, YouTube Music, ordinary YouTube, Instagram, …) | `send_audio` |
-| other audio (e.g. WebM/Opus) | `send_document` |
+| the selected option is `audio` and the file is `.m4a`, `.mp3`, or `.mp4` with AAC audio (any route: SoundCloud, YouTube Music, ordinary YouTube, Instagram, …) | `send_audio` |
+| other audio (e.g. WebM/Opus, non-AAC `.mp4`) | `send_document` |
 | `send_audio` rejected with `BadRequest` (definite, nothing posted) | one `send_document` retry with the same bytes, inside the same deadline |
 | video or silent video (unchanged) | `send_video` |
 | everything else (unchanged) | `send_document` |
