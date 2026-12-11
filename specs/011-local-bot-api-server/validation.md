@@ -41,7 +41,7 @@ PASS or PARTIAL ran on the production host instead, after local mode was switche
 | L4 Telegram blocked 3 minutes: `--healthcheck` stale within about 2 minutes, healthy after restore (FR-013) | quickstart live 4 | OPEN |
 | L5 credential removed, hosted mode reaches Telegram within 10 minutes (SC-005) | quickstart live 5 | OPEN |
 | U1 `openmedia-updater status` shows `telegram: local` | quickstart updater 1 | PASS on production 2026-12-10: status `telegram: local`; a manual check at about 14:33 UTC ended `outcome=up_to_date` |
-| U2 newer release is installed and one message arrives through `--send-notice` | quickstart updater 2 | PASS on production 2026-12-10: the timer run at 20:45 UTC verified preview.14, watched it 10 minutes, logged `updated previous=v0.1.0-preview.12 version=v0.1.0-preview.14` and `message outcome=sent kind=updated` at 20:56 UTC |
+| U2 newer release is installed and one message arrives through `--send-notice` | quickstart updater 2 | PASS on production 2026-12-10: the timer run at 20:45 UTC verified preview.14, watched it 10 minutes, logged `updated previous=v0.1.0-preview.12 version=v0.1.0-preview.14` and `message outcome=sent kind=updated` at 20:56 UTC; the operator confirmed the message arrived |
 | U3 host capture: no `api.telegram.org` request carries the token (SC-004) | quickstart updater 3 | OPEN |
 | Image: `docker build`, `scripts/smoke-container.sh` (`Bot API 10.5`, volume, tmpfs, read-only) | quickstart image | PASS arm64 on the maintainer's Mac 2026-12-09 (image sha256:823bd983…52ff); `--check-config` with credential files → `delivery=local (max 536870912 bytes)`. amd64: PR CI native job |
 
