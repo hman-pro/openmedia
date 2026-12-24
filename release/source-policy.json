@@ -908,6 +908,17 @@
       "incorporated_sources": [],
       "kind": "debian",
       "license": "Debian package copyright and common-license texts",
+      "name": "libexpat1",
+      "source_identity": {
+        "name": "expat",
+        "version": "2.5.0-1+deb12u6"
+      },
+      "version": "2.5.0-1+deb12u6"
+    },
+    {
+      "incorporated_sources": [],
+      "kind": "debian",
+      "license": "Debian package copyright and common-license texts",
       "name": "libext2fs2",
       "source_identity": {
         "name": "e2fsprogs",

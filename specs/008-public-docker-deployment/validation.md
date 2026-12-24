@@ -2830,3 +2830,25 @@ the packaging review in research.md (DLA-4964-1) and the exact policy addition (
 **Limitations / next action.** This proves policy resolution only; source acquisition,
 notices and packaging are proved when the pushed fix's `sources` job passes. A newer Debian
 revision of any runtime package will fail the job the same way and needs the same review.
+
+### expat policy review after the weekly check failure — 2026-12-24
+
+- gate_id / requirement_ids: F008-RELEASE-POLICY, F008-SOURCES (controlled, between
+  releases); FR-002, FR-004; SC-002.
+- class: Controlled. gate_scope: keeping `main` releasable. result / failure_class: **CI
+  `sources` failure resolved by one reviewed policy addition / external (Debian security
+  revision)**. No release is affected; preview.15's published sources are unchanged.
+- trigger: the scheduled check on `main` for `88449a9` (run 50809200766, issue #15):
+  `controlled`, both `native` jobs and `changes` passed; `sources` failed with "Unreviewed
+  installed component: libexpat1".
+
+**Checks.** The run's one-day `source-diagnostics` artifact was not used; the image was
+rebuilt locally for both architectures with `docker build --no-cache --pull` and
+inventoried with `collect_sources.py inventory`. Resolving with
+`collect_sources.resolve_component` against the policy and `uv.lock` left
+`libexpat1 2.5.0-1+deb12u6` as the sole unresolved entry on each. After the packaging
+review in research.md (DLA-4995-1) and the exact policy addition (retaining `+deb12u5`),
+the same inventories resolve **322 of 322** (linux/amd64) and **318 of 318** (linux/arm64).
+
+**Limitations / next action.** This proves policy resolution only; source acquisition,
+notices and packaging are proved when the pushed fix's `sources` job passes.
