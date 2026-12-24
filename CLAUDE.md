@@ -9,7 +9,7 @@ Spec-kit drives this repo. Read before writing code:
 
 | Document | Read it when |
 |---|---|
-| `specs/001-media-download/tasks.md` | Always — it is the ordered work list and the progress record |
+| `tasks.md` in the directory named by `.specify/feature.json` | Working on a Spec Kit feature — it is the ordered work list and the progress record |
 | `specs/001-media-download/plan.md` | Choosing a module, layout, or dependency |
 | `specs/001-media-download/contracts/` | Implementing the Telegram, adapter, or runtime boundary |
 | `specs/001-media-download/data-model.md` | Defining or changing an entity field |
@@ -34,7 +34,7 @@ recognition, audio ranking, card status, failures or refresh. Music watch routes
 are ranked and one is sent automatically: M4A/MP3 or AAC MP4 with `send_audio` (artist-first
 performer, ≤ 320 px JPEG `cover.jpg` from `cover_url`), anything else as a document
 (see `docs/superpowers/specs/2026-12-08-youtube-music-player-design.md`). Music prefers eligible native
-AAC in M4A/MP4, then falls back to all native audio; since 2026-12-10 every `Audio only` choice
+AAC in M4A/MP4, then falls back to all native audio; every `Audio only` choice
 does the same, and any M4A/MP3 (or AAC audio-only MP4) choice on any route is sent with
 `send_audio` (title = first caption line ≤ 128 chars, cut between whole graphemes), every YouTube page carrying the small JPEG `cover_url`
 (`docs/superpowers/specs/2026-12-10-audio-only-music-player-design.md`).
@@ -49,9 +49,9 @@ release checks are recorded separately in feature 005 validation.md.
 Read `specs/009-soundcloud-tracks/tasks.md` and its contracts when changing SoundCloud
 recognition, `on.soundcloud.com` short links, HLS segment downloads, preview refusal or audio
 delivery. A track's identity is its lower-cased `artist/track` path plus any `s-<token>`
-(token case kept), never yt-dlp's numeric id. Tracks run the 005 automatic audio flow but are
+(token case kept), never yt-dlp's numeric id. Tracks run the 005 automatic audio flow and are
 sent with `send_audio` (title, performer, duration, optional ≤ 200 kB ≤ 320 px JPEG cover),
-as YouTube Music M4A/MP3 now is too. Preview-only tracks are `preview_only`; the original-file
+like YouTube Music M4A/MP3. Preview-only tracks are `preview_only`; the original-file
 download needs a login and is never used. Other platforms keep `{"https"}` protocols and
 their extension set.
 
@@ -89,13 +89,14 @@ and `release/source-policy.json`; change all three together.
 
 One branch per feature, one commit per phase.
 
-1. Branch once: `git checkout -b 001-media-download`
-2. Run `/speckit-implement` scoped to a single phase, never the whole file
+1. Branch once per feature: `git checkout -b <NNN-feature-name>`
+2. Follow `.agents/skills/speckit-implement/SKILL.md` scoped to a single phase, never the
+   whole file (Claude Code does not register it as a slash command here)
 3. Mark each finished task `[X]` in `tasks.md` as you go — it is the only state that
    survives a context reset, and a later run resumes from the unchecked boxes
-4. Commit at the phase boundary: `feat(001): phase N <name>`
+4. Commit at the phase boundary: `feat(<NNN>): phase N <name>`
 
-Phases are strictly sequential: Setup → Foundational → US1 → US2 → US3 → Polish.
+Phases are strictly sequential, in the order the feature's `tasks.md` lists them.
 
 ## Constraints that code review will not catch
 
