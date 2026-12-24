@@ -723,6 +723,47 @@ reviewed version, under the same rules as above: no wildcards, no bypass of auth
 source collection, no new snapshot. Already-published releases are unaffected; the next
 release needs a complete gated workflow on a new immutable tag pair.
 
+### Reviewed expat transitive security update — 2026-12-24
+
+The weekly check on `main` (run 50809200766, 2026-12-21, issue #15) failed at policy
+resolution: Debian `libexpat1` `2.5.0-1+deb12u6` was installed, while the policy reviewed
+only `2.5.0-1+deb12u5`. It arrives through APT dependency resolution for the pinned
+`ffmpeg` (fontconfig and Mesa depend on it); no explicit Python/uv/Deno/FFmpeg or
+application pin changed. Resolving the inventories of fresh no-cache local builds for both
+architectures against the policy showed it as the sole unresolved entry on each.
+
+Reviewed [DLA-4995-1](https://lists.debian.org/debian-lts-announce/2026/12/msg00038.html)
+(Debian LTS, 2026-12-19), which fixes eleven CVEs in bookworm at exactly this version:
+weak hash salt (CVE-2026-41080), limits lost on parser reset (CVE-2026-113351), late
+detection of entity expansion (CVE-2026-115506), crashes, over-reads and overflows
+(CVE-2026-117610, CVE-2026-118370, CVE-2026-124317, CVE-2026-141596), split UTF-16
+surrogates in wide-character builds (CVE-2026-134703), slow attribute handling
+(CVE-2026-137992, CVE-2026-141595), and an `xmlwf` symlink flaw (CVE-2026-128241).
+Downloaded the `.dsc` and Debian archives of both revisions over HTTPS from
+`security.debian.org/debian-security`:
+
+| File | SHA256 |
+|---|---|
+| `expat_2.5.0-1+deb12u6.dsc` | `d2e94b02e0b74273163249eb9e9baff0addef2b40def864f9f11e2ec1543fd46` |
+| `expat_2.5.0-1+deb12u6.debian.tar.xz` | `665dd69d4259d7fd7c0bc4bf4caff586eeb47315c1fbc65137b5998dc3880468` |
+| `expat_2.5.0-1+deb12u5.debian.tar.xz` (previous) | `08bda5605c940a2068a8f5df2a798524d8f403eae6d01e4f7039074a8e244d9e` |
+
+The Debian archive hash matches the `.dsc`, which names the upstream
+`expat_2.5.0.orig.tar.gz` (SHA256
+`ab00ee05c7067fd10a35c5d2a4922ebba746ddd50ff83b79c828da17bbdf1757`). Comparing the previous
+and current Debian packaging found only a changelog entry, 27 lines added to
+`patches/series` and the 27 matching new patches. Each names an upstream libexpat commit as
+its origin and touches only `lib/`, `tests/runtests.c` or, for CVE-2026-128241, `xmlwf/`
+(the `xmlwf` tool ships in the `expat` package, not in `libexpat1`). `debian/copyright`
+(SHA256 `60919fe1a156395ff14511bb6ff79756c50ade2fff59ac60c9bae1d8a7fe6292`) and
+`debian/rules` are byte-identical, so license and notice obligations are unchanged.
+
+Add this exact binary/source version to `release/source-policy.json`, retaining the earlier
+reviewed version, under the same rules as above: no wildcards, no bypass of authenticated
+source collection, no new snapshot. Already-published releases are unaffected; the next
+release needs a complete gated workflow on a new immutable tag pair. CPython's bundled
+expat is a separate reviewed component and is not changed by this update.
+
 ## End-to-end acceptance client — 2026-11-27 (T068)
 
 **Decision**: Keep the T066 automated client as an opt-in pytest suite (`tests/e2e`,

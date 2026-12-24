@@ -282,6 +282,11 @@ selected the security revision `1.14.10-1~deb12u2` (DLA-4972-1) as a transitive 
 dependency, with every explicit pin unchanged. Its exact binary/source identity is approved
 the same way, retaining `~deb12u1`; see research.md.
 
+On December 21 the weekly check on `main` found it again for Debian `libexpat1`: APT
+selected the security revision `2.5.0-1+deb12u6` (DLA-4995-1) as a transitive `ffmpeg`
+dependency on both architectures, with every explicit pin unchanged. Its exact
+binary/source identity is approved the same way, retaining `+deb12u5`; see research.md.
+
 ### Phase 7 maintenance acceptance host adjustment (T065)
 
 On November 26 the operator chose to run T065 on the production host already used by
