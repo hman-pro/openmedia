@@ -91,7 +91,7 @@ One branch per feature, one commit per phase.
 
 1. Branch once per feature: `git checkout -b <NNN-feature-name>`
 2. Follow `.agents/skills/speckit-implement/SKILL.md` scoped to a single phase, never the
-   whole file (Claude Code does not register it as a slash command here)
+   whole file
 3. Mark each finished task `[X]` in `tasks.md` as you go — it is the only state that
    survives a context reset, and a later run resumes from the unchecked boxes
 4. Commit at the phase boundary: `feat(<NNN>): phase N <name>`
